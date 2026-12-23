@@ -11,7 +11,7 @@ A local-first explorer for archived X (Twitter) posts and replies. The primary w
 
 ## 🖼️ Screenshot
 
-![X Archive Explorer search results showing filters and sample posts in Portuguese](docs/assets/search-screenshot.png)
+![X Archive Explorer search filters and results with the interface set to English](docs/assets/search-screenshot.png)
 
 The screenshot uses fictional posts.
 
