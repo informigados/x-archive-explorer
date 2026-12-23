@@ -11,6 +11,7 @@ from uuid import uuid4
 import click
 from flask import Flask, g, render_template, request
 from flask_login import current_user
+from flask_wtf.csrf import CSRFError
 from sqlalchemy import inspect, or_
 from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -19,7 +20,14 @@ from app.config import Config
 from app.extensions import csrf, db, login_manager, migrate
 from app.models import Archive, User
 from app.services.import_queue import process_next_queued_job, requeue_stalled_jobs
-from app.services.i18n import get_current_language, get_language_html_code, get_language_options, t
+from app.services.i18n import (
+    get_current_language,
+    get_language_html_code,
+    get_language_options,
+    t,
+    translate_diagnostic,
+    translated_label,
+)
 from app.services.ops_metrics import prune_operation_metrics
 from app.services.search import ensure_fts_table
 
@@ -40,7 +48,8 @@ def create_app(config_class=Config):
     login_manager.init_app(app)
     csrf.init_app(app)
     login_manager.login_view = "auth.login"
-    login_manager.login_message = "Faça login para continuar."
+    login_manager.login_message = "flash.sign_in_required"
+    login_manager.localize_callback = t
     register_proxy_support(app)
     register_request_observability(app)
     register_https_enforcement(app)
@@ -257,6 +266,10 @@ def _is_flask_db_command() -> bool:
 
 
 def register_error_handlers(app: Flask) -> None:
+    @app.errorhandler(CSRFError)
+    def invalid_form(_error):
+        return render_template("errors/400.html"), 400
+
     @app.errorhandler(404)
     def not_found(_error):
         return render_template("errors/404.html"), 404
@@ -276,6 +289,8 @@ def register_context_processors(app: Flask) -> None:
     def inject_i18n():
         return {
             "t": t,
+            "translated_label": translated_label,
+            "translate_diagnostic": translate_diagnostic,
             "current_language": get_current_language(),
             "language_options": get_language_options(),
             "language_html_code": get_language_html_code(),

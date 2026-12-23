@@ -11,13 +11,13 @@ A local-first explorer for archived X (Twitter) posts and replies. The primary w
 
 ## 🖼️ Screenshot
 
-![X Archive Explorer search filters and results with the interface set to English](docs/assets/search-screenshot.png)
+![X Archive Explorer in English, showing search filters, navigation icons, and fictional posts](docs/assets/search-english.png)
 
 The screenshot uses fictional posts.
 
 ## ✨ Current Status
 
-**Current release** [v1.1.0](https://github.com/informigados/x-archive-explorer/releases/tag/v1.1.0)
+**Current release** [v1.1.1](https://github.com/informigados/x-archive-explorer/releases/tag/v1.1.1)
 
 - 🔐 Local admin authentication
 - 🔑 Sign in with email or username
@@ -303,7 +303,7 @@ python -m pytest -q
 
 ## ✅ Upgrade
 
-Stop the web app and worker, then back up `instance/` and `uploads/`. Check out `v1.1.0` and run the Windows launcher, rebuild with Docker Compose, or run `python -m flask --app run.py db upgrade` in your existing environment before restarting both processes.
+Stop the web app and worker, then back up `instance/` and `uploads/`. Check out `v1.1.1` and run the Windows launcher, rebuild with Docker Compose, or run `python -m flask --app run.py db upgrade` in your existing environment before restarting both processes.
 
 ## 🌱 Environment Variables (Key)
 
@@ -368,6 +368,12 @@ Stop the web app and worker, then back up `instance/` and `uploads/`. Check out 
 > Import, search, filter, inspect, sync, and export with speed and clarity.
 
 ## 📝 Changelog
+
+### 2026-12-23 (1.1.1)
+
+- Localized form options, validation, status labels, and archive history.
+- Added icons to navigation, buttons, and action links.
+- Replaced the screenshot with an English-language capture from the updated app.
 
 ### 2026-12-23 (1.1.0)
 

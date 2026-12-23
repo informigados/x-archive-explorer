@@ -31,7 +31,7 @@
       {% endif %}
     </p>
     {% if current_user.is_admin %}
-    <a class="btn-secondary" href="{{ url_for('archives.create_archive') }}">{{ t("dashboard.new_archive") }}</a>
+    <a class="btn-secondary" href="{{ url_for('archives.create_archive') }}">{{ icon("plus") }}{{ t("dashboard.new_archive") }}</a>
     {% endif %}
   </article>
 
@@ -41,7 +41,7 @@
       {% for archive in archives %}
       <li>
         <a href="{{ url_for('archives.archive_detail', archive_id=archive.id) }}">{{ archive.name }}</a>
-        <span class="muted">({{ archive.status }})</span>
+        <span class="muted">({{ translated_label("status", archive.status) }})</span>
       </li>
       {% else %}
       <li class="muted">{{ t("dashboard.none_archives") }}</li>
@@ -50,11 +50,11 @@
     {% if archives_page_data and archives_page_data.pages > 1 %}
     <div class="pagination">
       {% if archives_page_data.has_prev %}
-      <a href="{{ url_for('main.dashboard', archives_page=archives_page_data.prev_num) }}">&laquo; {{ t("search.previous") }}</a>
+      <a href="{{ url_for('main.dashboard', archives_page=archives_page_data.prev_num) }}">{{ icon("arrow-left") }}{{ t("search.previous") }}</a>
       {% endif %}
       <span>{{ t("search.page", page=archives_page_data.page, pages=archives_page_data.pages) }}</span>
       {% if archives_page_data.has_next %}
-      <a href="{{ url_for('main.dashboard', archives_page=archives_page_data.next_num) }}">{{ t("search.next") }} &raquo;</a>
+      <a href="{{ url_for('main.dashboard', archives_page=archives_page_data.next_num) }}">{{ t("search.next") }} {{ icon("arrow-right") }}</a>
       {% endif %}
     </div>
     {% endif %}
@@ -90,7 +90,7 @@
     <ul class="simple-list">
       {% for row in ops_summary %}
       <li>
-        <strong>{{ row.operation_type }}</strong>
+        <strong>{{ translated_label("operation", row.operation_type) }}</strong>
         <span class="muted">{{ t("dashboard.metric.total") }}={{ row.total }}</span>
         <span class="muted">{{ t("dashboard.metric.success") }}={{ row.success }}</span>
         <span class="muted">{{ t("dashboard.metric.failed") }}={{ row.failed }}</span>
@@ -106,8 +106,8 @@
     <ul class="simple-list">
       {% for metric in recent_ops %}
       <li>
-        <strong>{{ metric.operation_type }}</strong>
-        <span class="muted">{{ t("dashboard.operation_status") }}={{ metric.status }}</span>
+        <strong>{{ translated_label("operation", metric.operation_type) }}</strong>
+        <span class="muted">{{ t("dashboard.operation_status") }}={{ translated_label("status", metric.status) }}</span>
         <span class="muted">{{ t("dashboard.operation_archive") }}={{ metric.archive_id or "-" }}</span>
         <span class="muted">{{ t("dashboard.operation_duration") }}={{ metric.duration_ms or 0 }}ms</span>
         <span class="muted">{{ metric.started_at.strftime("%Y-%m-%d %H:%M:%S") if metric.started_at else "-" }}</span>

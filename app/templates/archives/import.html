@@ -13,8 +13,11 @@
   <form method="post" enctype="multipart/form-data" class="form-grid">
     {{ form.hidden_tag() }}
     <div class="field">
-      <label for="{{ form.archive_file.id }}">{{ t("archive.import.file") }}</label>
-      {{ form.archive_file(accept=".zip,.json,.js") }}
+      <div class="file-picker">
+        <label class="btn-secondary file-picker-button" for="{{ form.archive_file.id }}">{{ icon("folder-open") }}{{ t("archive.import.choose_file") }}</label>
+        {{ form.archive_file(accept=".zip,.json,.js", class_="sr-only", aria_describedby="archive-file-name", data_file_picker="archive-file-name") }}
+        <span id="archive-file-name" class="muted" aria-live="polite" data-empty-label="{{ t('archive.import.no_file') }}">{{ t("archive.import.no_file") }}</span>
+      </div>
       {% for error in form.archive_file.errors %}
       <small class="field-error">{{ error }}</small>
       {% endfor %}
@@ -31,7 +34,7 @@
       </p>
     </div>
 
-    <button type="submit" class="btn-primary" data-submit-loading="{{ t('ui.loading') }}">{{ t("archive.import.submit") }}</button>
+    <button type="submit" class="btn-primary" data-submit-loading="{{ t('ui.loading') }}">{{ icon("upload") }}<span data-button-label>{{ t("archive.import.submit") }}</span></button>
   </form>
 </section>
 {% endblock %}

@@ -2,7 +2,7 @@
 
 ## 🧭 Supported Versions
 
-Security fixes are provided for the latest release and the default branch. The current supported release is **1.1.0**.
+Security fixes are provided for the latest release and the default branch. The current supported release is **1.1.1**.
 
 ## 🚨 Reporting a Vulnerability
 

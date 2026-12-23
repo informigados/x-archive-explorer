@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from flask import request, session
 
 
@@ -24,6 +26,27 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "nav.menu_close": "Fechar menu",
         "ui.language": "Idioma",
         "ui.loading": "Aguarde...",
+        "ui.yes": "Sim",
+        "ui.no": "Não",
+        "status.pending": "Pendente",
+        "status.queued": "Na fila",
+        "status.running": "Em execução",
+        "status.processing": "Processando",
+        "status.completed": "Concluído",
+        "status.failed": "Falhou",
+        "status.success": "Sucesso",
+        "operation.import": "Importação",
+        "operation.import_job": "Tarefa de importação",
+        "operation.api_sync": "Sincronização via API",
+        "source.arquivo": "Arquivo",
+        "source.api_x": "API do X",
+        "source.worker": "Worker",
+        "level.info": "Informação",
+        "level.warning": "Aviso",
+        "level.error": "Erro",
+        "media.photo": "Foto",
+        "media.video": "Vídeo",
+        "media.animated_gif": "GIF animado",
         "login.title": "Entrar",
         "login.subtitle": "Acesso administrativo local",
         "login.email": "E-mail ou usuário",
@@ -45,14 +68,22 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "archive.import.title": 'Importar arquivo para "{name}"',
         "archive.import.subtitle": "Envie um ZIP ou JS do arquivo oficial do X, ou um JSON de posts.",
         "archive.import.file": "Arquivo",
+        "archive.import.choose_file": "Selecionar arquivo",
+        "archive.import.no_file": "Nenhum arquivo selecionado",
         "archive.import.submit": "Importar",
         "archive.import.mode": "Modo de importação",
+        "archive.mode.merge": "Mesclar (adiciona apenas posts novos)",
+        "archive.mode.overwrite": "Substituir (troca todos os posts deste arquivo)",
+        "archive.detail.job_id": "Tarefa nº {id}",
         "archive.import.mode.help": "Use merge para adicionar apenas novos posts. Use overwrite para substituir todo o conteúdo deste arquivo.",
         "archive.api_sync.title": 'Sincronizar via API X em "{name}"',
         "archive.api_sync.subtitle": "Fluxo opcional para ingestão incremental da timeline oficial do usuário.",
         "archive.api_sync.state.title": "Estado da sincronização incremental",
         "archive.api_sync.username": "Username",
         "archive.api_sync.user_id": "User ID (opcional)",
+        "archive.api_sync.username_example": "Ex.: jack",
+        "archive.api_sync.user_id_example": "Ex.: 12",
+        "archive.api_sync.identity_required": "Informe o nome de usuário ou o ID para sincronizar.",
         "archive.api_sync.mode": "Modo de sincronização",
         "archive.api_sync.max_pages": "Máximo de páginas",
         "archive.api_sync.max_results": "Tweets por página",
@@ -86,7 +117,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "search.page": "Página {page} de {pages}",
         "search.previous": "Anterior",
         "search.next": "Próxima",
+        "flash.sign_in_required": "Faça login para continuar.",
         "flash.invalid_credentials": "Credenciais inválidas.",
+        "error.csrf": "A sessão do formulário expirou ou é inválida. Volte à página e tente novamente.",
         "flash.login_rate_limited": "Muitas tentativas de login. Tente novamente em {seconds}s.",
         "flash.session_closed": "Sessão encerrada.",
         "dashboard.total_posts": "Total de posts",
@@ -245,6 +278,27 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "nav.menu_close": "Close menu",
         "ui.language": "Language",
         "ui.loading": "Please wait...",
+        "ui.yes": "Yes",
+        "ui.no": "No",
+        "status.pending": "Pending",
+        "status.queued": "Queued",
+        "status.running": "Running",
+        "status.processing": "Processing",
+        "status.completed": "Completed",
+        "status.failed": "Failed",
+        "status.success": "Success",
+        "operation.import": "Import",
+        "operation.import_job": "Import job",
+        "operation.api_sync": "API sync",
+        "source.arquivo": "File",
+        "source.api_x": "X API",
+        "source.worker": "Worker",
+        "level.info": "Info",
+        "level.warning": "Warning",
+        "level.error": "Error",
+        "media.photo": "Photo",
+        "media.video": "Video",
+        "media.animated_gif": "Animated GIF",
         "login.title": "Sign in",
         "login.subtitle": "Local admin access",
         "login.email": "Email or username",
@@ -266,14 +320,22 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "archive.import.title": 'Import file into "{name}"',
         "archive.import.subtitle": "Upload an official X archive as ZIP or JS, or a JSON file of posts.",
         "archive.import.file": "File",
+        "archive.import.choose_file": "Choose file",
+        "archive.import.no_file": "No file selected",
         "archive.import.submit": "Import",
         "archive.import.mode": "Import mode",
+        "archive.mode.merge": "Merge (add new posts only)",
+        "archive.mode.overwrite": "Overwrite (replace all posts in this archive)",
+        "archive.detail.job_id": "Job #{id}",
         "archive.import.mode.help": "Use merge to add only new posts. Use overwrite to replace all content in this archive.",
         "archive.api_sync.title": 'Sync via X API for "{name}"',
         "archive.api_sync.subtitle": "Optional flow for incremental ingestion of the user's official timeline.",
         "archive.api_sync.state.title": "Incremental sync state",
         "archive.api_sync.username": "Username",
         "archive.api_sync.user_id": "User ID (optional)",
+        "archive.api_sync.username_example": "Example: jack",
+        "archive.api_sync.user_id_example": "Example: 12",
+        "archive.api_sync.identity_required": "Enter a username or user ID to sync.",
         "archive.api_sync.mode": "Sync mode",
         "archive.api_sync.max_pages": "Maximum pages",
         "archive.api_sync.max_results": "Tweets per page",
@@ -307,7 +369,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "search.page": "Page {page} of {pages}",
         "search.previous": "Previous",
         "search.next": "Next",
+        "flash.sign_in_required": "Sign in to continue.",
         "flash.invalid_credentials": "Invalid credentials.",
+        "error.csrf": "The form session has expired or is invalid. Go back to the page and try again.",
         "flash.login_rate_limited": "Too many login attempts. Try again in {seconds}s.",
         "flash.session_closed": "Session closed.",
         "dashboard.total_posts": "Total posts",
@@ -456,6 +520,45 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
 }
 
 
+ENGLISH_DIAGNOSTICS = {
+    "Nenhum post reconhecido no arquivo enviado.": "No posts were recognized in the uploaded file.",
+    "Formato não suportado. Use ZIP, JSON ou JS.": "Unsupported format. Use ZIP, JSON, or JS.",
+    "Os arquivos de dados do ZIP excedem o limite total.": "The ZIP data files exceed the combined size limit.",
+    "Arquivo ZIP inválido ou corrompido.": "The ZIP file is invalid or corrupted.",
+    "Modo de importação inválido. Use merge ou overwrite.": "Invalid import mode. Use merge or overwrite.",
+    "A substituição exige pelo menos um post válido.": "Overwrite requires at least one valid post.",
+    "Job em execução foi reencaminhado automaticamente para a fila.": "The running job was automatically requeued.",
+    "Job não encontrado.": "Job not found.",
+    "Somente jobs com falha podem ser reenfileirados.": "Only failed jobs can be requeued.",
+    "Arquivo original não está mais disponível para retry.": "The original file is no longer available for retry.",
+    "Job reenfileirado com sucesso.": "Job requeued.",
+    "Arquivo vinculado ao job não existe.": "The archive associated with this job no longer exists.",
+    "Arquivo de importação não encontrado no disco.": "The import file is missing from disk.",
+    "Integração com API X está desabilitada no ambiente.": "X API integration is disabled in this environment.",
+    "Bearer token da API X não configurado.": "The X API bearer token is missing.",
+    "Informe username ou user_id para sincronização.": "Enter a username or user ID to sync.",
+    "Usuário não encontrado na API X.": "User not found in the X API.",
+    "A linha do tempo está incompleta. Aumente o número de páginas ou use merge.": "The timeline is incomplete. Increase the page limit or use merge.",
+    "Falha desconhecida na API X.": "Unknown X API error.",
+    "Resposta inválida da API X (JSON esperado).": "Invalid X API response. Expected JSON.",
+}
+
+# Existing archives store diagnostics as text, including messages from earlier releases.
+IMPORT_STARTED = re.compile(r"Início da importação \(([^/]+)/([^\)]+)\): (.+)")
+IMPORT_COMPLETED = re.compile(
+    r"Importação concluída \(([^/]+)/([^\)]+)\)\. "
+    r"Lidos=(\d+) importados=(\d+) duplicados=(\d+) replies_importadas=(\d+) arquivos_lidos=(\d+)"
+)
+STALLED_JOB = re.compile(r"Job recuperado automaticamente após (\d+) minuto\(s\) em execução\.")
+DIAGNOSTIC_PREFIXES = {
+    "Arquivo de dados do ZIP acima do limite: ": "ZIP data file exceeds the size limit: ",
+    "Arquivo de dados inválido no ZIP: ": "Invalid data file in the ZIP: ",
+    "Falha na importação: ": "Import failed: ",
+    "Erro de rede na API X: ": "X API network error: ",
+    "API X erro HTTP ": "X API HTTP error ",
+}
+
+
 def normalize_language(raw: str | None) -> str:
     if not raw:
         return DEFAULT_LANGUAGE
@@ -502,3 +605,38 @@ def get_language_options() -> dict[str, str]:
 
 def get_language_html_code() -> str:
     return "en" if get_current_language() == "en" else "pt-BR"
+
+
+def translated_label(group: str, value: str | None) -> str:
+    if not value:
+        return "-"
+    key = f"{group}.{value}"
+    return t(key) if key in TRANSLATIONS[DEFAULT_LANGUAGE] else value
+
+
+def translate_diagnostic(message: str | None) -> str:
+    if not message:
+        return "-"
+    if get_current_language() != "en":
+        return message
+    if message in ENGLISH_DIAGNOSTICS:
+        return ENGLISH_DIAGNOSTICS[message]
+
+    if match := IMPORT_STARTED.fullmatch(message):
+        source, mode, started = match.groups()
+        return f"Import started ({translated_label('source', source)} / {mode}): {started}"
+    if match := IMPORT_COMPLETED.fullmatch(message):
+        source, mode, read, imported, duplicates, replies, files = match.groups()
+        return (
+            f"Import completed ({translated_label('source', source)} / {mode}). "
+            f"Read: {read} | Imported: {imported} | Duplicates: {duplicates} | Replies: {replies} | Files: {files}"
+        )
+    if match := STALLED_JOB.fullmatch(message):
+        return f"Job automatically recovered after {match[1]} minute(s) of running time."
+    for prefix, translation in DIAGNOSTIC_PREFIXES.items():
+        if message.startswith(prefix):
+            detail = message[len(prefix):]
+            if prefix == "Falha na importação: ":
+                detail = translate_diagnostic(detail)
+            return translation + detail
+    return message

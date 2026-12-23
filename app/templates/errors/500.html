@@ -4,6 +4,6 @@
 <section class="card">
   <h1>500</h1>
   <p>{{ t("error.500.message") }}</p>
-  <a class="btn-secondary" href="{{ url_for('main.dashboard') }}">{{ t("error.back_dashboard") }}</a>
+  <a class="btn-secondary" href="{{ url_for('main.dashboard') }}">{{ icon("arrow-left") }}{{ t("error.back_dashboard") }}</a>
 </section>
 {% endblock %}

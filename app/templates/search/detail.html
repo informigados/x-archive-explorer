@@ -18,8 +18,8 @@
       <li>{{ t("post.detail.conversation_id") }}: <strong>{{ post.conversation_id or "-" }}</strong></li>
       <li>{{ t("post.detail.reply_to_post") }}: <strong>{{ post.reply_to_post_id or "-" }}</strong></li>
       <li>{{ t("post.detail.reply_to_user") }}: <strong>{{ post.reply_to_user_handle or "-" }}</strong></li>
-      <li>{{ t("post.detail.with_media") }}: <strong>{{ post.has_media }}</strong></li>
-      <li>{{ t("post.detail.with_links") }}: <strong>{{ post.has_links }}</strong></li>
+      <li>{{ t("post.detail.with_media") }}: <strong>{{ t("ui.yes" if post.has_media else "ui.no") }}</strong></li>
+      <li>{{ t("post.detail.with_links") }}: <strong>{{ t("ui.yes" if post.has_links else "ui.no") }}</strong></li>
       <li>{{ t("post.detail.language") }}: <strong>{{ post.language or "-" }}</strong></li>
       <li>{{ t("post.detail.source") }}: <strong>{{ post.source_app or "-" }}</strong></li>
     </ul>
@@ -55,7 +55,7 @@
       {% else %}
       <img src="{{ src }}" alt="{{ t('post.detail.media_alt', id=post.external_post_id) }}" class="media-preview">
       {% endif %}
-      <p class="muted media-caption">{{ item.media_type or t("post.detail.media_fallback") }}</p>
+      <p class="muted media-caption">{{ translated_label("media", item.media_type) if item.media_type else t("post.detail.media_fallback") }}</p>
     </article>
     {% endif %}
     {% endfor %}
@@ -78,11 +78,11 @@
   {% if conversation_page and conversation_page.pages > 1 %}
   <div class="pagination">
     {% if conversation_page.has_prev %}
-    <a href="{{ url_for('search.post_detail', post_id=post.id, conversation_page=conversation_page.prev_num) }}">&laquo; {{ t("search.previous") }}</a>
+    <a href="{{ url_for('search.post_detail', post_id=post.id, conversation_page=conversation_page.prev_num) }}">{{ icon("arrow-left") }}{{ t("search.previous") }}</a>
     {% endif %}
     <span>{{ t("search.page", page=conversation_page.page, pages=conversation_page.pages) }}</span>
     {% if conversation_page.has_next %}
-    <a href="{{ url_for('search.post_detail', post_id=post.id, conversation_page=conversation_page.next_num) }}">{{ t("search.next") }} &raquo;</a>
+    <a href="{{ url_for('search.post_detail', post_id=post.id, conversation_page=conversation_page.next_num) }}">{{ t("search.next") }} {{ icon("arrow-right") }}</a>
     {% endif %}
   </div>
   {% endif %}

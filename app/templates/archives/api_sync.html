@@ -20,9 +20,9 @@
       <li>{{ t("archive.detail.source_username") }}: <strong>{{ sync_state.source_username or "-" }}</strong></li>
       <li>{{ t("archive.detail.source_user_id") }}: <strong>{{ sync_state.source_user_id or "-" }}</strong></li>
       <li>{{ t("archive.detail.current_since_id") }}: <strong>{{ sync_state.since_id or "-" }}</strong></li>
-      <li>{{ t("archive.detail.last_status") }}: <strong>{{ sync_state.last_sync_status or "-" }}</strong></li>
+      <li>{{ t("archive.detail.last_status") }}: <strong>{{ translated_label("status", sync_state.last_sync_status) }}</strong></li>
       <li>{{ t("archive.detail.last_run") }}: <strong>{{ sync_state.last_synced_at.strftime("%Y-%m-%d %H:%M:%S") if sync_state.last_synced_at else "-" }}</strong></li>
-      <li>{{ t("archive.detail.last_error") }}: <strong>{{ sync_state.last_sync_error or "-" }}</strong></li>
+      <li>{{ t("archive.detail.last_error") }}: <strong>{{ translate_diagnostic(sync_state.last_sync_error) }}</strong></li>
     </ul>
   </article>
   {% endif %}
@@ -32,7 +32,7 @@
 
     <div class="field">
       <label for="{{ form.username.id }}">{{ t("archive.api_sync.username") }}</label>
-      {{ form.username(placeholder="ex: jack") }}
+      {{ form.username(placeholder=t("archive.api_sync.username_example")) }}
       {% for error in form.username.errors %}
       <small class="field-error">{{ error }}</small>
       {% endfor %}
@@ -40,7 +40,7 @@
 
     <div class="field">
       <label for="{{ form.user_id.id }}">{{ t("archive.api_sync.user_id") }}</label>
-      {{ form.user_id(placeholder="ex: 12") }}
+      {{ form.user_id(placeholder=t("archive.api_sync.user_id_example")) }}
       {% for error in form.user_id.errors %}
       <small class="field-error">{{ error }}</small>
       {% endfor %}
@@ -97,7 +97,7 @@
       {{ form.include_conversation_replies() }} {{ t("archive.api_sync.include_conversation_replies") }}
     </label>
 
-    <button type="submit" class="btn-primary field-full" data-submit-loading="{{ t('ui.loading') }}">{{ t("archive.api_sync.submit") }}</button>
+    <button type="submit" class="btn-primary field-full" data-submit-loading="{{ t('ui.loading') }}">{{ icon("sync") }}<span data-button-label>{{ t("archive.api_sync.submit") }}</span></button>
   </form>
 </section>
 {% endblock %}

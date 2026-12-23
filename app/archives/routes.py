@@ -12,7 +12,7 @@ from app.forms import ApiSyncForm, ArchiveCreateForm, ArchiveUploadForm
 from app.models import Archive, ImportJob, ImportLog, OperationMetric
 from app.services.authz import admin_required
 from app.services.importer import import_archive_file
-from app.services.i18n import t
+from app.services.i18n import t, translate_diagnostic
 from app.services.import_queue import enqueue_import_job, retry_import_job
 from app.services.x_api_sync import sync_archive_from_x_api
 
@@ -155,7 +155,7 @@ def import_archive(archive_id: int):
 def retry_job(job_id: int):
     job = db.get_or_404(ImportJob, job_id)
     ok, message = retry_import_job(job.id)
-    flash(message, "success" if ok else "error")
+    flash(translate_diagnostic(message), "success" if ok else "error")
     return redirect(url_for("archives.archive_detail", archive_id=job.archive_id))
 
 

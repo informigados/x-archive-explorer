@@ -9,7 +9,7 @@ import pytest
 import app as app_module
 from app.config import TestConfig
 from app.extensions import db
-from app.models import Archive, ImportJob, OperationMetric, Post, User
+from app.models import Archive, ImportJob, ImportLog, OperationMetric, Post, User
 from app.services.import_queue import process_next_queued_job, requeue_stalled_jobs
 from app.services.search import ensure_fts_table
 
@@ -163,6 +163,44 @@ def test_requires_auth(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code in (301, 302)
     assert "/auth/login" in response.headers["Location"]
+
+
+def test_english_interface_translates_forms_and_existing_import_history(client, app):
+    client.post("/language", data={"lang": "en"})
+    response = client.get("/search", follow_redirects=True)
+    assert b'Sign in to continue.' in response.data
+    assert b'lang="en"' in response.data
+
+    _login(client)
+    _create_archive(client)
+    with app.app_context():
+        db.session.add(ImportLog(
+            archive_id=1,
+            level="info",
+            message="Importação concluída (arquivo/merge). Lidos=4 importados=4 duplicados=0 replies_importadas=1 arquivos_lidos=1",
+        ))
+        db.session.commit()
+
+    assert b"Import completed (File / merge)." in client.get("/archives/1").data
+    for url in ("/archives/1/import", "/archives/1/api-sync"):
+        response = client.get(url)
+        assert b"Merge (add new posts only)" in response.data
+        assert b"Overwrite (replace all posts in this archive)" in response.data
+        assert "Mesclar".encode() not in response.data
+
+    response = client.post("/archives/1/api-sync", data={
+        "import_mode": "merge",
+        "max_pages": 3,
+        "max_results": 100,
+        "conversation_max_pages": 3,
+        "conversation_reply_window_days": 7,
+    })
+    assert b"Enter a username or user ID to sync." in response.data
+
+    client.post("/language", data={"lang": "pt-BR"})
+    assert "Importação concluída".encode() in client.get("/archives/1").data
+    response = client.post("/archives/create", data={"name": ""})
+    assert "Campo obrigatório.".encode() in response.data
 
 
 def test_language_switch_to_english(client):

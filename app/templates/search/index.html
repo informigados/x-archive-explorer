@@ -55,16 +55,16 @@
       <label><input type="checkbox" name="links_only" value="1" {% if filters.links_only %}checked{% endif %}> {{ t("search.links_only") }}</label>
     </div>
 
-    <button type="submit" class="btn-primary field-full">{{ t("search.submit") }}</button>
+    <button type="submit" class="btn-primary field-full">{{ icon("search") }}{{ t("search.submit") }}</button>
   </form>
 </section>
 
 <section class="page-head">
   <p><strong>{{ t("search.results_count", count=page_data.total) }}</strong></p>
   <div class="actions-inline">
-    <a class="btn-secondary" href="{{ url_for('search.export_csv') }}?{{ make_query(filters) }}">{{ t("search.export.csv") }}</a>
-    <a class="btn-secondary" href="{{ url_for('search.export_json') }}?{{ make_query(filters) }}">{{ t("search.export.json") }}</a>
-    <a class="btn-secondary" href="{{ url_for('search.export_html') }}?{{ make_query(filters) }}">{{ t("search.export.html") }}</a>
+    <a class="btn-secondary" href="{{ url_for('search.export_csv') }}?{{ make_query(filters) }}">{{ icon("download") }}{{ t("search.export.csv") }}</a>
+    <a class="btn-secondary" href="{{ url_for('search.export_json') }}?{{ make_query(filters) }}">{{ icon("download") }}{{ t("search.export.json") }}</a>
+    <a class="btn-secondary" href="{{ url_for('search.export_html') }}?{{ make_query(filters) }}">{{ icon("download") }}{{ t("search.export.html") }}</a>
   </div>
 </section>
 
@@ -95,7 +95,7 @@
       {% endif %}
       <p>{{ post.text_raw or t("search.no_text") }}</p>
       <div class="actions-inline">
-        <a href="{{ url_for('search.post_detail', post_id=post.id) }}">{{ t("search.details") }}</a>
+        <a href="{{ url_for('search.post_detail', post_id=post.id) }}">{{ icon("arrow-right") }}{{ t("search.details") }}</a>
       </div>
     </li>
     {% else %}
@@ -107,11 +107,11 @@
 {% if page_data.pages > 1 %}
 <section class="pagination">
   {% if page_data.has_prev %}
-  <a href="{{ url_for('search.search_view') }}?{{ make_query(filters, page=page_data.prev_num) }}">&laquo; {{ t("search.previous") }}</a>
+  <a href="{{ url_for('search.search_view') }}?{{ make_query(filters, page=page_data.prev_num) }}">{{ icon("arrow-left") }}{{ t("search.previous") }}</a>
   {% endif %}
   <span>{{ t("search.page", page=page_data.page, pages=page_data.pages) }}</span>
   {% if page_data.has_next %}
-  <a href="{{ url_for('search.search_view') }}?{{ make_query(filters, page=page_data.next_num) }}">{{ t("search.next") }} &raquo;</a>
+  <a href="{{ url_for('search.search_view') }}?{{ make_query(filters, page=page_data.next_num) }}">{{ t("search.next") }} {{ icon("arrow-right") }}</a>
   {% endif %}
 </section>
 {% endif %}

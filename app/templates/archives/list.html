@@ -4,7 +4,7 @@
 <section class="page-head">
   <h1>{{ t("archives.title") }}</h1>
   {% if current_user.is_admin %}
-  <a class="btn-primary" href="{{ url_for('archives.create_archive') }}">{{ t("archives.new") }}</a>
+  <a class="btn-primary" href="{{ url_for('archives.create_archive') }}">{{ icon("plus") }}{{ t("archives.new") }}</a>
   {% endif %}
 </section>
 
@@ -26,7 +26,7 @@
       <tr>
         <td>{{ archive.id }}</td>
         <td><a href="{{ url_for('archives.archive_detail', archive_id=archive.id) }}">{{ archive.name }}</a></td>
-        <td>{{ archive.status }}</td>
+        <td>{{ translated_label("status", archive.status) }}</td>
         <td>{{ archive.total_posts }}</td>
         <td>{{ archive.total_replies }}</td>
         <td>{{ archive.imported_at.strftime("%Y-%m-%d %H:%M") if archive.imported_at else "-" }}</td>
@@ -44,11 +44,11 @@
 {% if page_data and page_data.pages > 1 %}
 <section class="pagination">
   {% if page_data.has_prev %}
-  <a href="{{ url_for('archives.list_archives', page=page_data.prev_num) }}">&laquo; {{ t("search.previous") }}</a>
+  <a href="{{ url_for('archives.list_archives', page=page_data.prev_num) }}">{{ icon("arrow-left") }}{{ t("search.previous") }}</a>
   {% endif %}
   <span>{{ t("search.page", page=page_data.page, pages=page_data.pages) }}</span>
   {% if page_data.has_next %}
-  <a href="{{ url_for('archives.list_archives', page=page_data.next_num) }}">{{ t("search.next") }} &raquo;</a>
+  <a href="{{ url_for('archives.list_archives', page=page_data.next_num) }}">{{ t("search.next") }} {{ icon("arrow-right") }}</a>
   {% endif %}
 </section>
 {% endif %}

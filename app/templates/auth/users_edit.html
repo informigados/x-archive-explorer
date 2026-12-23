@@ -3,7 +3,7 @@
 {% block content %}
 <section class="page-head">
   <h1>{{ t("users.edit_title") }}: {{ user.name }}</h1>
-  <a class="btn-secondary" href="{{ url_for('auth.users_list') }}">{{ t("users.back") }}</a>
+  <a class="btn-secondary" href="{{ url_for('auth.users_list') }}">{{ icon("arrow-left") }}{{ t("users.back") }}</a>
 </section>
 
 <section class="card">
@@ -34,7 +34,7 @@
       {% endfor %}
     </div>
 
-    <button type="submit" class="btn-primary" data-submit-loading="{{ t('ui.loading') }}">{{ t("users.save_submit") }}</button>
+    <button type="submit" class="btn-primary" data-submit-loading="{{ t('ui.loading') }}">{{ icon("check") }}<span data-button-label>{{ t("users.save_submit") }}</span></button>
   </form>
 </section>
 {% endblock %}

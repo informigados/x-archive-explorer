@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}400 | {{ t("app.name") }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>400</h1>
+  <p>{{ t("error.csrf") }}</p>
+  <a class="btn-secondary" href="{{ url_for('main.root') }}">{{ icon("arrow-left") }}{{ t("error.back") }}</a>
+</section>
+{% endblock %}

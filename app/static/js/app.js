@@ -27,6 +27,15 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  document.querySelectorAll("[data-file-picker]").forEach((input) => {
+    const filename = document.getElementById(input.dataset.filePicker);
+    if (filename) {
+      input.addEventListener("change", () => {
+        filename.textContent = input.files[0]?.name || filename.dataset.emptyLabel;
+      });
+    }
+  });
+
   if (navToggle && navMenu) {
     navToggle.addEventListener("click", () => {
       const nextState = !navMenu.classList.contains("is-open");
@@ -87,9 +96,9 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
         const loadingText = button.getAttribute("data-submit-loading");
-        if (loadingText && button.tagName.toLowerCase() === "button") {
-          button.dataset.originalText = button.textContent || "";
-          button.textContent = loadingText;
+        const label = button.querySelector("[data-button-label]");
+        if (loadingText && label) {
+          label.textContent = loadingText;
         }
         button.disabled = true;
       });

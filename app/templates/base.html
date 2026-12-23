@@ -1,3 +1,4 @@
+{% from "icons.html" import icon %}
 <!doctype html>
 <html lang="{{ language_html_code }}">
 <head>
@@ -47,22 +48,22 @@
         </form>
         {% if current_user.is_authenticated %}
         <nav class="main-nav">
-          <a class="nav-link{% if endpoint.startswith('main.') %} is-active{% endif %}" href="{{ url_for('main.dashboard') }}">{{ t("nav.dashboard") }}</a>
-          <a class="nav-link{% if endpoint.startswith('archives.') %} is-active{% endif %}" href="{{ url_for('archives.list_archives') }}">{{ t("nav.archives") }}</a>
-          <a class="nav-link{% if endpoint.startswith('search.') %} is-active{% endif %}" href="{{ url_for('search.search_view') }}">{{ t("nav.search") }}</a>
+          <a class="nav-link{% if endpoint.startswith('main.') %} is-active{% endif %}" href="{{ url_for('main.dashboard') }}">{{ icon("dashboard") }}{{ t("nav.dashboard") }}</a>
+          <a class="nav-link{% if endpoint.startswith('archives.') %} is-active{% endif %}" href="{{ url_for('archives.list_archives') }}">{{ icon("archive") }}{{ t("nav.archives") }}</a>
+          <a class="nav-link{% if endpoint.startswith('search.') %} is-active{% endif %}" href="{{ url_for('search.search_view') }}">{{ icon("search") }}{{ t("nav.search") }}</a>
           {% if current_user.is_admin %}
           <a
             class="nav-link{% if endpoint.startswith('auth.users_') and not (endpoint == 'auth.users_password' and view_user_id == current_user.id) %} is-active{% endif %}"
             href="{{ url_for('auth.users_list') }}"
-          >{{ t("nav.users") }}</a>
+          >{{ icon("users") }}{{ t("nav.users") }}</a>
           {% endif %}
           <a
             class="nav-link{% if endpoint == 'auth.users_password' and view_user_id == current_user.id %} is-active{% endif %}"
             href="{{ url_for('auth.users_password', user_id=current_user.id) }}"
-          >{{ t("nav.account") }}</a>
+          >{{ icon("user") }}{{ t("nav.account") }}</a>
           <form method="post" action="{{ url_for('auth.logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn-link">{{ t("nav.logout") }}</button>
+            <button type="submit" class="btn-link">{{ icon("log-out") }}{{ t("nav.logout") }}</button>
           </form>
         </nav>
         {% endif %}
