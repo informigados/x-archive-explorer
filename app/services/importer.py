@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 from typing import Any
+from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
 from flask import current_app
@@ -26,18 +27,30 @@ def import_archive_file(
     original_filename: str | None = None,
     import_mode: str = "merge",
 ) -> dict[str, Any]:
-    media_assets = _extract_zip_media_assets(file_path, archive.id)
-    parsed = parse_archive_file(file_path)
-    return import_normalized_posts(
-        archive=archive,
-        posts_data=parsed["posts"],
-        import_mode=import_mode,
-        original_filename=original_filename or Path(file_path).name,
-        files_processed=parsed["files_processed"],
-        warnings=parsed["warnings"],
-        source_label="arquivo",
-        media_assets=media_assets,
-    )
+    upload_root = Path(current_app.config["UPLOAD_FOLDER"])
+    media_root = upload_root / "media" / f"archive_{archive.id}" / uuid4().hex
+    try:
+        parsed = parse_archive_file(file_path)
+        if not parsed["posts"]:
+            raise ValueError("Nenhum post reconhecido no arquivo enviado.")
+        media_assets = _extract_zip_media_assets(file_path, upload_root, media_root, archive.id, parsed["posts"])
+        return import_normalized_posts(
+            archive=archive,
+            posts_data=parsed["posts"],
+            import_mode=import_mode,
+            original_filename=original_filename or Path(file_path).name,
+            files_processed=parsed["files_processed"],
+            warnings=parsed["warnings"],
+            source_label="arquivo",
+            media_assets=media_assets,
+        )
+    except Exception as exc:
+        shutil.rmtree(media_root, ignore_errors=True)
+        db.session.rollback()
+        archive.status = "failed"
+        archive.notes = str(exc)
+        db.session.commit()
+        raise
 
 
 def import_normalized_posts(
@@ -61,8 +74,6 @@ def import_normalized_posts(
     if media_assets is None:
         media_assets = {}
 
-    archive.status = "processing"
-    db.session.commit()
     _add_log(
         archive.id,
         "info",
@@ -74,6 +85,8 @@ def import_normalized_posts(
         existing_total_replies = Post.query.filter_by(archive_id=archive.id, is_reply=True).count()
 
         if import_mode == "overwrite":
+            if not posts_data:
+                raise ValueError("A substituição exige pelo menos um post válido.")
             _clear_archive_posts(archive.id)
             existing_total_posts = 0
             existing_total_replies = 0
@@ -135,8 +148,9 @@ def import_normalized_posts(
                     mention_cache[handle] = _get_or_create_mention(handle)
                 post.mentions.append(mention_cache[handle])
 
+            linked_urls = set()
             for url_data in post_data.get("urls", []):
-                key = url_data.get("expanded_url") or url_data.get("url")
+                key = url_data.get("url") or url_data.get("expanded_url")
                 if not key:
                     continue
                 if key not in url_cache:
@@ -145,10 +159,13 @@ def import_normalized_posts(
                         expanded_url=url_data.get("expanded_url"),
                         domain=url_data.get("domain"),
                     )
-                post.urls.append(url_cache[key])
+                url_entity = url_cache[key]
+                if url_entity.id not in linked_urls:
+                    post.urls.append(url_entity)
+                    linked_urls.add(url_entity.id)
 
             for media_data in post_data.get("media", []):
-                local_path = _resolve_local_media_path(media_data.get("media_url"), media_assets)
+                local_path = _resolve_local_media_path(media_data, external_id, media_assets)
                 post.media.append(
                     Media(
                         media_type=media_data.get("media_type"),
@@ -168,8 +185,7 @@ def import_normalized_posts(
         archive.total_posts = existing_total_posts + imported_count
         archive.total_replies = existing_total_replies + reply_count
         archive.notes = None
-        db.session.commit()
-
+        db.session.flush()
         if import_mode == "overwrite":
             _cleanup_orphan_entities()
         refresh_archive_search_index(archive.id)
@@ -185,6 +201,7 @@ def import_normalized_posts(
         )
         for warning in warnings:
             _add_log(archive.id, "warning", warning)
+        db.session.commit()
         finished_at = datetime.now(timezone.utc)
         duration_seconds = (finished_at - started_at).total_seconds()
         record_operation_metric(
@@ -233,6 +250,7 @@ def import_normalized_posts(
         archive.notes = str(exc)
         db.session.commit()
         _add_log(archive.id, "error", f"Falha na importação: {exc}")
+        db.session.commit()
         record_operation_metric(
             operation_type="import",
             status="failed",
@@ -255,7 +273,6 @@ def import_normalized_posts(
 
 def _add_log(archive_id: int, level: str, message: str) -> None:
     db.session.add(ImportLog(archive_id=archive_id, level=level, message=message))
-    db.session.commit()
 
 
 def _clear_archive_posts(archive_id: int) -> None:
@@ -295,16 +312,12 @@ def _clear_archive_posts(archive_id: int) -> None:
         ),
         {"archive_id": archive_id},
     )
-    db.session.execute(text("DELETE FROM posts WHERE archive_id = :archive_id"), {"archive_id": archive_id})
-    db.session.execute(
-        text(
-            """
-            DELETE FROM posts_fts
-            WHERE post_id NOT IN (SELECT id FROM posts)
-            """
+    if db.engine.dialect.name == "sqlite":
+        db.session.execute(
+            text("DELETE FROM posts_fts WHERE post_id IN (SELECT id FROM posts WHERE archive_id = :archive_id)"),
+            {"archive_id": archive_id},
         )
-    )
-    db.session.commit()
+    db.session.execute(text("DELETE FROM posts WHERE archive_id = :archive_id"), {"archive_id": archive_id})
 
 
 def _get_or_create_hashtag(tag: str) -> Hashtag:
@@ -362,7 +375,6 @@ def _cleanup_orphan_entities() -> None:
             """
         )
     )
-    db.session.commit()
 
 
 def _prime_entity_caches(
@@ -378,22 +390,25 @@ def _prime_entity_caches(
         tags.update(post_data.get("hashtags", []))
         handles.update(post_data.get("mentions", []))
         for url_data in post_data.get("urls", []):
-            key = url_data.get("expanded_url") or url_data.get("url")
+            key = url_data.get("url") or url_data.get("expanded_url")
             if key:
                 url_keys.add(key)
 
-    if tags:
-        for entity in Hashtag.query.filter(Hashtag.tag.in_(tags)).all():
+    for keys in _batches(tags):
+        for entity in Hashtag.query.filter(Hashtag.tag.in_(keys)):
             hashtag_cache[entity.tag] = entity
-    if handles:
-        for entity in Mention.query.filter(Mention.handle.in_(handles)).all():
+    for keys in _batches(handles):
+        for entity in Mention.query.filter(Mention.handle.in_(keys)):
             mention_cache[entity.handle] = entity
-    if url_keys:
-        for entity in Url.query.filter((Url.url.in_(url_keys)) | (Url.expanded_url.in_(url_keys))).all():
-            if entity.url:
-                url_cache[entity.url] = entity
-            if entity.expanded_url:
-                url_cache[entity.expanded_url] = entity
+    for keys in _batches(url_keys):
+        for entity in Url.query.filter(Url.url.in_(keys)):
+            url_cache[entity.url] = entity
+
+
+def _batches(values: set[str]):
+    items = list(values)
+    for start in range(0, len(items), 500):
+        yield items[start:start + 500]
 
 
 def _precreate_missing_entities(
@@ -431,7 +446,7 @@ def _precreate_missing_entities(
     missing_urls: dict[str, dict[str, str | None]] = {}
     for post_data in posts_data:
         for url_data in post_data.get("urls", []):
-            key = url_data.get("expanded_url") or url_data.get("url")
+            key = url_data.get("url") or url_data.get("expanded_url")
             if not key or key in url_cache or key in missing_urls:
                 continue
             missing_urls[key] = {
@@ -452,20 +467,21 @@ def _precreate_missing_entities(
         db.session.add_all(new_urls)
         db.session.flush()
         for entity in new_urls:
-            if entity.url:
-                url_cache[entity.url] = entity
-            if entity.expanded_url:
-                url_cache[entity.expanded_url] = entity
+            url_cache[entity.url] = entity
 
 
-def _extract_zip_media_assets(file_path: str, archive_id: int) -> dict[str, str]:
+def _extract_zip_media_assets(
+    file_path: str, upload_root: Path, media_root: Path, archive_id: int, posts: list[dict[str, Any]]
+) -> dict[str, str]:
     source = Path(file_path)
     if source.suffix.lower() != ".zip":
         return {}
-
-    upload_root = Path(current_app.config["UPLOAD_FOLDER"])
-    media_root = upload_root / "media" / f"archive_{archive_id}"
-    media_root.mkdir(parents=True, exist_ok=True)
+    filenames = set()
+    for post in posts:
+        for media in post["media"]:
+            filenames.update(_media_filenames(media, post["external_post_id"]))
+    if not filenames:
+        return {}
 
     max_file_bytes = max(1, int(current_app.config.get("MEDIA_MAX_FILE_BYTES", 25 * 1024 * 1024)))
     max_total_bytes = max(max_file_bytes, int(current_app.config.get("MEDIA_MAX_TOTAL_BYTES", 500 * 1024 * 1024)))
@@ -482,11 +498,11 @@ def _extract_zip_media_assets(file_path: str, archive_id: int) -> dict[str, str]
                 member = info.filename.replace("\\", "/")
                 member_path = Path(member)
                 suffix = member_path.suffix.lower()
-                if suffix not in MEDIA_EXTENSIONS:
+                if suffix not in MEDIA_EXTENSIONS or member_path.name.lower() not in filenames:
                     continue
 
                 lowered = member.lower()
-                if "tweet_media" not in lowered and "/media/" not in lowered:
+                if "tweet_media" not in lowered and "tweets_media" not in lowered and "/media/" not in lowered:
                     continue
 
                 if ".." in member_path.parts or member_path.is_absolute():
@@ -526,6 +542,7 @@ def _extract_zip_media_assets(file_path: str, archive_id: int) -> dict[str, str]
                 target = media_root / safe_name
 
                 if not target.exists():
+                    media_root.mkdir(parents=True, exist_ok=True)
                     with zf.open(info, "r") as source_fp, target.open("wb") as target_fp:
                         shutil.copyfileobj(source_fp, target_fp, length=1024 * 64)
                     extracted_files += 1
@@ -543,15 +560,24 @@ def _stable_media_name(archive_id: int, original_name: str, member: str) -> str:
     suffix = Path(original_name).suffix.lower()
     stem = Path(original_name).stem
     digest = hashlib.sha1(f"{archive_id}:{member}".encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
-    normalized_stem = "".join(ch for ch in stem if ch.isalnum() or ch in {"-", "_"}).strip("_") or "media"
+    normalized_stem = "".join(
+        ch for ch in stem if ch.isascii() and (ch.isalnum() or ch in {"-", "_"})
+    ).strip("_-")[:100] or "media"
     return f"{normalized_stem}-{digest}{suffix}"
 
 
-def _resolve_local_media_path(media_url: str | None, media_assets: dict[str, str]) -> str | None:
-    if not media_url:
-        return None
-    parsed = urlparse(media_url)
-    filename = Path(parsed.path).name.lower()
-    if not filename:
-        return None
-    return media_assets.get(filename)
+def _resolve_local_media_path(media: dict, post_id: str, media_assets: dict[str, str]) -> str | None:
+    if media_assets:
+        for filename in _media_filenames(media, post_id):
+            if filename in media_assets:
+                return media_assets[filename]
+    return None
+
+
+def _media_filenames(media: dict, post_id: str):
+    for url in (media.get("media_url"), media.get("preview_path")):
+        if url:
+            filename = Path(urlparse(url).path).name.lower()
+            if filename:
+                yield f"{post_id}-{filename}".lower()
+                yield filename

@@ -1,11 +1,12 @@
 import re
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from flask import Blueprint, Response, abort, current_app, render_template, request, send_from_directory, url_for
 from flask_login import login_required
 
 from app.extensions import db
 from app.models import Archive, Post
+from app.services.archive_parser import web_url_domain
 from app.services.exporter import (
     export_csv_stream_response,
     export_html_response,
@@ -51,7 +52,7 @@ def post_detail(post_id: int):
             min(200, int(current_app.config.get("CONVERSATION_ITEMS_PER_PAGE", 50))),
         )
         conversation_page = (
-            Post.query.filter_by(conversation_id=post.conversation_id)
+            Post.query.filter_by(archive_id=post.archive_id, conversation_id=post.conversation_id)
             .order_by(Post.created_at.asc(), Post.id.asc())
             .paginate(page=conversation_page_num, per_page=conversation_per_page, error_out=False)
         )
@@ -62,6 +63,7 @@ def post_detail(post_id: int):
         conversation_posts=conversation_page.items if conversation_page else [],
         media_src=_media_src,
         media_is_video=_media_is_video,
+        web_url_domain=web_url_domain,
     )
 
 
@@ -69,7 +71,7 @@ def post_detail(post_id: int):
 @login_required
 def media_file(media_path: str):
     normalized = (media_path or "").replace("\\", "/").strip()
-    if not MEDIA_PATH_PATTERN.fullmatch(normalized):
+    if not normalized.startswith("media/archive_") or not MEDIA_PATH_PATTERN.fullmatch(normalized):
         abort(404)
     if normalized.startswith(("/", ".")) or "/../" in f"/{normalized}/" or normalized.endswith("/.."):
         abort(404)
@@ -106,7 +108,7 @@ def _extract_filters(args) -> dict:
         "archive_id": _as_int(args.get("archive_id")),
         "date_from": (args.get("date_from") or "").strip(),
         "date_to": (args.get("date_to") or "").strip(),
-        "author": (args.get("author") or "").strip().lower(),
+        "author": (args.get("author") or "").strip().lstrip("@").lower(),
         "language": (args.get("language") or "").strip().lower(),
         "reply_only": _as_bool(args.get("reply_only")),
         "media_only": _as_bool(args.get("media_only")),
@@ -148,23 +150,17 @@ def _make_query(filters: dict, **overrides) -> str:
 def _media_src(media) -> str | None:
     if getattr(media, "local_path", None):
         return url_for("search.media_file", media_path=media.local_path)
-    if getattr(media, "preview_path", None):
-        return media.preview_path
-    if getattr(media, "media_url", None):
-        return media.media_url
+    for url in (media.media_url, media.preview_path):
+        if web_url_domain(url):
+            return url
     return None
 
 
 def _media_is_video(media, src: str | None = None) -> bool:
-    media_type = (getattr(media, "media_type", "") or "").lower()
-    if "video" in media_type or "animated_gif" in media_type:
-        return True
-    if not src:
-        src = _media_src(media)
+    src = src or _media_src(media)
     if not src:
         return False
-    lowered = src.lower()
-    return lowered.endswith(".mp4") or lowered.endswith(".mov") or lowered.endswith(".webm") or lowered.endswith(".m4v")
+    return urlparse(src).path.lower().endswith((".mp4", ".mov", ".webm", ".m4v"))
 
 
 def _load_archive_filter_options(selected_archive_id: int | None) -> list[Archive]:

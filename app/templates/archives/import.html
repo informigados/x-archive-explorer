@@ -14,7 +14,7 @@
     {{ form.hidden_tag() }}
     <div class="field">
       <label for="{{ form.archive_file.id }}">{{ t("archive.import.file") }}</label>
-      {{ form.archive_file() }}
+      {{ form.archive_file(accept=".zip,.json,.js") }}
       {% for error in form.archive_file.errors %}
       <small class="field-error">{{ error }}</small>
       {% endfor %}
@@ -31,7 +31,7 @@
       </p>
     </div>
 
-    <button type="submit" class="btn-primary" data-submit-loading="{{ t('ui.loading') }}">{{ t("archive.import.file") }}</button>
+    <button type="submit" class="btn-primary" data-submit-loading="{{ t('ui.loading') }}">{{ t("archive.import.submit") }}</button>
   </form>
 </section>
 {% endblock %}

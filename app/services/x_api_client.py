@@ -63,6 +63,7 @@ class XApiClient:
         max_results: int = 100,
         pagination_token: str | None = None,
         since_id: str | None = None,
+        until_id: str | None = None,
     ) -> dict[str, Any]:
         params = {
             "max_results": max(5, min(100, int(max_results))),
@@ -79,6 +80,8 @@ class XApiClient:
             params["pagination_token"] = pagination_token
         if since_id:
             params["since_id"] = since_id
+        if until_id:
+            params["until_id"] = until_id
         return self._get(
             f"/users/{user_id}/tweets",
             params=params,

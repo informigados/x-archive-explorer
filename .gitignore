@@ -9,6 +9,8 @@ venv/
 env/
 docs/
 .benchmarks/
+.playwright-cli/
+output/playwright/
 .vscode/
 .idea/
 .DS_Store

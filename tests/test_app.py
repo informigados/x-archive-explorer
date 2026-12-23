@@ -1,8 +1,6 @@
 import io
 import json
 import os
-import shutil
-import tempfile
 import zipfile
 from datetime import datetime, timedelta, timezone
 
@@ -17,21 +15,21 @@ from app.services.search import ensure_fts_table
 
 
 @pytest.fixture()
-def app():
-    upload_dir = tempfile.mkdtemp(prefix="xae-test-uploads-")
-    os.environ["XAE_ADMIN_EMAIL"] = "admin@example.com"
-    os.environ["XAE_ADMIN_PASSWORD"] = "TestPass123!"
-    os.environ["XAE_UPLOAD_FOLDER"] = upload_dir
+def app(tmp_path, monkeypatch):
+    monkeypatch.setenv("XAE_ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setenv("XAE_ADMIN_PASSWORD", "TestPass123!")
 
-    flask_app = app_module.create_app(TestConfig)
+    class IsolatedConfig(TestConfig):
+        UPLOAD_FOLDER = str(tmp_path / "uploads")
+
+    flask_app = app_module.create_app(IsolatedConfig)
     with flask_app.app_context():
         db.drop_all()
         db.create_all()
         ensure_fts_table()
         app_module.ensure_admin_user(flask_app)
 
-    yield flask_app
-    shutil.rmtree(upload_dir, ignore_errors=True)
+    return flask_app
 
 
 @pytest.fixture()
@@ -77,6 +75,88 @@ def _import_zip(client, archive_id: int, files: dict[str, bytes], mode: str = "m
         content_type="multipart/form-data",
         follow_redirects=True,
     )
+
+
+def test_invalid_or_failed_overwrite_preserves_posts_and_search(client, app, monkeypatch):
+    _login(client)
+    _create_archive(client)
+    _import_json(client, 1, [{"id": "100", "text": "Existing field notes", "author": {"handle": "first_author"}}])
+
+    _import_json(client, 1, {"items": [{"id": "300", "text": {"unexpected": "object"}}]}, mode="overwrite")
+    assert b"Existing field notes" in client.get("/search?q=first_author").data
+
+    def fail_index(_archive_id):
+        raise RuntimeError("Search index write failed")
+
+    monkeypatch.setattr("app.services.importer.refresh_archive_search_index", fail_index)
+    _import_json(client, 1, [{"id": "200", "text": "Replacement field notes"}], mode="overwrite")
+    assert b"Existing field notes" in client.get("/search?q=first_author").data
+    with app.app_context():
+        assert Post.query.one().external_post_id == "100"
+        archive = db.session.get(Archive, 1)
+        assert archive.total_posts == 1
+        assert archive.status == "failed"
+
+
+def test_imports_standalone_x_js_and_deduplicates_urls(client, app):
+    _login(client)
+    _create_archive(client)
+    url = {"url": "https://example.org/notes", "expanded_url": "https://example.org/notes"}
+    content = "window.YTD.tweets.part0 = " + json.dumps([
+        {"tweet": {"id_str": "123", "full_text": "A draft", "entities": {"urls": [url, url], "hashtags": [None]}}}
+    ]) + ";"
+    response = client.post(
+        "/archives/1/import",
+        data={"archive_file": (io.BytesIO(content.encode()), "tweets.js"), "import_mode": "merge"},
+        follow_redirects=True,
+    )
+    assert b"A draft" in client.get("/search").data
+    assert response.status_code == 200
+    with app.app_context():
+        assert len(Post.query.one().urls) == 1
+
+
+def test_incremental_api_sync_resumes_truncated_timeline(client, app, monkeypatch):
+    from app.services.x_api_sync import sync_archive_from_x_api
+
+    class TimelineClient:
+        source = "42"
+        calls = []
+
+        def __init__(self, **_kwargs):
+            pass
+
+        def resolve_user(self, **_kwargs):
+            return {"id": self.source, "username": "example"}
+
+        def get_user_tweets(self, *, since_id, until_id=None, **_kwargs):
+            self.calls.append((self.source, since_id, until_id))
+            if self.source == "77":
+                return {"data": [{"id": "20", "text": "Different source"}]}
+            if until_id == "104":
+                return {"data": [{"id": "103", "text": "Older page"}]}
+            if since_id == "105":
+                return {"data": []}
+            return {
+                "data": [{"id": "105", "text": "Newest"}, {"id": "104", "text": "Next"}],
+                "meta": {"next_token": "more"},
+            }
+
+    monkeypatch.setattr("app.services.x_api_sync.XApiClient", TimelineClient)
+    _login(client)
+    _create_archive(client)
+    with app.app_context():
+        archive = db.session.get(Archive, 1)
+        assert sync_archive_from_x_api(archive, username="example", max_pages=1)["timeline_pending"]
+        assert archive.api_sync_state.since_id is None
+        assert not sync_archive_from_x_api(archive, username="example", max_pages=1)["timeline_pending"]
+        assert archive.api_sync_state.since_id == "105"
+        assert Post.query.count() == 3
+        sync_archive_from_x_api(archive, username="example", max_pages=1)
+        TimelineClient.source = "77"
+        sync_archive_from_x_api(archive, username="other", max_pages=1)
+        assert archive.api_sync_state.since_id == "20"
+    assert TimelineClient.calls == [("42", None, None), ("42", None, "104"), ("42", "105", None), ("77", None, None)]
 
 
 def test_requires_auth(client):
@@ -475,7 +555,7 @@ def test_media_preview_extraction_from_zip(client, app):
         "data/tweet.js": (
             "window.YTD.tweet.part0 = " + json.dumps(tweet_payload, ensure_ascii=False) + ";"
         ).encode("utf-8"),
-        "data/tweet_media/sample.jpg": b"\xff\xd8\xff\xdbfake-jpeg-content",
+        "data/tweets_media/40001-sample.jpg": b"\xff\xd8\xff\xdbfake-jpeg-content",
     }
     import_response = _import_zip(client, archive_id=1, files=files, mode="merge")
     assert import_response.status_code == 200
@@ -786,7 +866,7 @@ def test_api_sync_route_posts_and_flashes_success(client, app, monkeypatch):
             "max_pages": "1",
             "max_results": "50",
             "conversation_max_pages": "2",
-            "conversation_reply_window_days": "30",
+            "conversation_reply_window_days": "7",
         },
         follow_redirects=True,
     )

@@ -106,32 +106,28 @@ def process_next_queued_job() -> ImportJob | None:
     next_job_id = db.session.execute(
         text(
             """
-            SELECT id
-            FROM import_jobs
-            WHERE status = 'queued'
-            ORDER BY created_at ASC
-            LIMIT 1
-            """
-        )
-    ).scalar()
-    if not next_job_id:
-        return None
-
-    updated = db.session.execute(
-        text(
-            """
             UPDATE import_jobs
             SET status = 'running',
                 started_at = :now,
                 progress_percent = 5,
                 attempt_count = attempt_count + 1
-            WHERE id = :job_id AND status = 'queued'
+            WHERE id = (
+                SELECT queued.id
+                FROM import_jobs AS queued
+                WHERE queued.status = 'queued' AND NOT EXISTS (
+                    SELECT 1 FROM import_jobs AS running
+                    WHERE running.archive_id = queued.archive_id AND running.status = 'running'
+                )
+                ORDER BY queued.created_at, queued.id
+                LIMIT 1
+            )
+            RETURNING id
             """
         ),
-        {"job_id": next_job_id, "now": now},
-    ).rowcount
+        {"now": now},
+    ).scalar()
     db.session.commit()
-    if updated != 1:
+    if next_job_id is None:
         return None
 
     process_job(next_job_id)
@@ -235,8 +231,10 @@ def process_job(job_id: int) -> None:
             job.attempt_count,
         )
 
-        if os.path.exists(job.stored_path):
-            os.remove(job.stored_path)
+        try:
+            Path(job.stored_path).unlink(missing_ok=True)
+        except OSError:
+            current_app.logger.warning("import_upload_cleanup_failed job_id=%s", job.id)
     except Exception as exc:
         db.session.rollback()
         job = db.session.get(ImportJob, job_id)

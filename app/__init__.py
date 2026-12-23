@@ -12,11 +12,12 @@ import click
 from flask import Flask, g, render_template, request
 from flask_login import current_user
 from sqlalchemy import inspect, or_
+from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import Config
 from app.extensions import csrf, db, login_manager, migrate
-from app.models import User
+from app.models import Archive, User
 from app.services.import_queue import process_next_queued_job, requeue_stalled_jobs
 from app.services.i18n import get_current_language, get_language_html_code, get_language_options, t
 from app.services.ops_metrics import prune_operation_metrics
@@ -132,7 +133,12 @@ def ensure_admin_user(app: Flask) -> None:
         admin.is_system_default = True
     admin.set_password(password)
     db.session.add(admin)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        if not User.query.filter_by(is_system_default=True).first():
+            raise
 
 
 def register_commands(app: Flask) -> None:
@@ -173,9 +179,9 @@ def register_commands(app: Flask) -> None:
 
     @app.cli.command("run-import-worker")
     @click.option("--once", is_flag=True, help="Processa no máximo um job e encerra.")
-    @click.option("--max-jobs", default=100, show_default=True, type=int)
+    @click.option("--max-jobs", default=None, type=click.IntRange(min=1), help="Limita o total processado antes de encerrar.")
     @click.option("--sleep", "sleep_seconds", default=None, type=float)
-    def run_import_worker(once: bool, max_jobs: int, sleep_seconds: float | None) -> None:
+    def run_import_worker(once: bool, max_jobs: int | None, sleep_seconds: float | None) -> None:
         processed = 0
         idle_sleep = sleep_seconds if sleep_seconds is not None else app.config["IMPORT_WORKER_SLEEP_SECONDS"]
         recovered = requeue_stalled_jobs(app.config["IMPORT_STALLED_JOB_MINUTES"])
@@ -194,7 +200,7 @@ def register_commands(app: Flask) -> None:
 
             if once:
                 break
-            if processed >= max_jobs:
+            if max_jobs is not None and processed >= max_jobs:
                 break
 
         click.echo(f"Worker finalizado. Jobs processados: {processed}.")

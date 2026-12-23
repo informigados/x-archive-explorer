@@ -2,24 +2,23 @@
 
 ## 🧭 Supported Versions
 
-Security fixes are provided for the latest version on the default branch.
+Security fixes are provided for the latest release and the default branch. The current supported release is **1.1.0**.
 
 ## 🚨 Reporting a Vulnerability
 
 Please do not open a public issue for security vulnerabilities.
 
-Report privately using one of these channels:
+Use GitHub's private vulnerability reporting form. [Report a vulnerability](https://github.com/informigados/x-archive-explorer/security/advisories/new)
 
-- GitHub private advisory form:
-  `https://github.com/informigados/x-archive-explorer/security/advisories/new`
-- GitHub UI path: **Security** tab → **Report a vulnerability**
+Include the following information in your report.
 
-Include:
-
+- Affected version or commit
 - A clear description of the issue
 - Steps to reproduce
 - Impact assessment
 - Suggested mitigation (if available)
+
+Use fictional data in attachments. Remove real posts, account archives, database copies, credentials, API tokens, and session cookies from reports and logs.
 
 ## 🛡️ Response Process
 

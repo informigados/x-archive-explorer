@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -13,7 +13,6 @@ from flask import current_app, has_app_context
 
 SUPPORTED_EXTENSIONS = {".zip", ".json", ".js"}
 JSON_LIKE_EXTENSIONS = {".json", ".js"}
-TWEET_FILE_HINTS = ("tweet", "tweets")
 DEFAULT_ARCHIVE_MEMBER_MAX_FILE_BYTES = 25 * 1024 * 1024
 DEFAULT_ARCHIVE_MAX_TOTAL_BYTES = 200 * 1024 * 1024
 
@@ -29,7 +28,9 @@ def parse_archive_file(file_path: str) -> dict[str, Any]:
     posts: list[dict[str, Any]] = []
     warnings: list[str] = []
     for name, doc in docs:
-        for tweet in _extract_tweets(doc, name):
+        if Path(name).stem.lower() in {"account", "profile"}:
+            continue
+        for tweet in _extract_tweets(doc):
             normalized = _normalize_tweet(tweet, default_author)
             if normalized:
                 posts.append(normalized)
@@ -47,8 +48,7 @@ def parse_archive_file(file_path: str) -> dict[str, Any]:
 
 def _load_documents(path: Path) -> list[tuple[str, Any]]:
     if path.suffix.lower() in JSON_LIKE_EXTENSIONS:
-        content = path.read_text(encoding="utf-8", errors="ignore")
-        parsed = _parse_json_like(content)
+        parsed = _parse_json_like(path.read_text(encoding="utf-8-sig"))
         return [(path.name, parsed)] if parsed is not None else []
 
     documents: list[tuple[str, Any]] = []
@@ -70,15 +70,16 @@ def _load_documents(path: Path) -> list[tuple[str, Any]]:
                     continue
 
                 if info.file_size > member_max_bytes:
-                    continue
+                    raise ValueError(f"Arquivo de dados do ZIP acima do limite: {member}")
                 if total_bytes_read + info.file_size > total_max_bytes:
-                    break
+                    raise ValueError("Os arquivos de dados do ZIP excedem o limite total.")
 
-                content = zf.read(info).decode("utf-8", errors="ignore")
+                content = zf.read(info).decode("utf-8-sig")
                 total_bytes_read += info.file_size
                 parsed = _parse_json_like(content)
-                if parsed is not None:
-                    documents.append((member, parsed))
+                if parsed is None:
+                    raise ValueError(f"Arquivo de dados inválido no ZIP: {member}")
+                documents.append((member, parsed))
     except BadZipFile as exc:
         raise ValueError("Arquivo ZIP inválido ou corrompido.") from exc
 
@@ -120,8 +121,15 @@ def _extract_default_author(documents: list[tuple[str, Any]]) -> str | None:
     return None
 
 
-def _extract_tweets(doc: Any, name: str) -> list[dict[str, Any]]:
-    items = _as_list(doc)
+def _extract_tweets(doc: Any) -> list[dict[str, Any]]:
+    if isinstance(doc, dict):
+        for key in ("tweets", "items", "results", "data"):
+            if isinstance(doc.get(key), list):
+                tweets = _extract_tweets(doc[key])
+                if tweets:
+                    return tweets
+
+    items = doc if isinstance(doc, list) else [doc]
     tweets: list[dict[str, Any]] = []
     for item in items:
         if not isinstance(item, dict):
@@ -132,26 +140,6 @@ def _extract_tweets(doc: Any, name: str) -> list[dict[str, Any]]:
         if "id" in item or "id_str" in item:
             tweets.append(item)
 
-    if not tweets and isinstance(doc, dict):
-        for key in ("tweets", "items", "results", "data"):
-            nested = doc.get(key)
-            if not isinstance(nested, list):
-                continue
-            for item in nested:
-                if isinstance(item, dict):
-                    candidate = item.get("tweet", item)
-                    if isinstance(candidate, dict):
-                        tweets.append(candidate)
-            if tweets:
-                break
-
-    if not tweets:
-        lowered = name.lower()
-        if any(hint in lowered for hint in TWEET_FILE_HINTS) and isinstance(doc, dict):
-            if isinstance(doc.get("tweet"), dict):
-                tweets.append(doc["tweet"])
-            elif "id" in doc or "id_str" in doc:
-                tweets.append(doc)
     return tweets
 
 
@@ -160,17 +148,21 @@ def _normalize_tweet(tweet: dict[str, Any], default_author: str | None) -> dict[
     if not external_id:
         return None
 
-    text_raw = tweet.get("full_text") or tweet.get("text") or ""
+    text_raw = tweet.get("full_text")
+    if text_raw is None:
+        text_raw = tweet.get("text")
+    if not isinstance(text_raw, str):
+        return None
     text_normalized = re.sub(r"\s+", " ", unescape(text_raw)).strip()
 
     entities = _as_dict(tweet.get("entities"))
     user = _as_dict(tweet.get("user"))
     author_doc = _as_dict(tweet.get("author"))
 
-    hashtags = [_normalize_tag(h.get("text")) for h in _as_list(entities.get("hashtags"))]
+    hashtags = [_normalize_tag(_as_dict(h).get("text")) for h in _as_list(entities.get("hashtags"))]
     hashtags = sorted({tag for tag in hashtags if tag})
 
-    mentions = [_normalize_handle(m.get("screen_name")) for m in _as_list(entities.get("user_mentions"))]
+    mentions = [_normalize_handle(_as_dict(m).get("screen_name")) for m in _as_list(entities.get("user_mentions"))]
     mentions = sorted({handle for handle in mentions if handle})
 
     urls: list[dict[str, str | None]] = []
@@ -179,24 +171,25 @@ def _normalize_tweet(tweet: dict[str, Any], default_author: str | None) -> dict[
             continue
         original_url = entry.get("url")
         expanded_url = entry.get("expanded_url") or original_url
-        if not expanded_url:
+        domain = web_url_domain(expanded_url)
+        if not domain:
             continue
-        domain = urlparse(expanded_url).netloc.lower() or None
         urls.append(
             {
-                "url": original_url or expanded_url,
+                "url": original_url if web_url_domain(original_url) else expanded_url,
                 "expanded_url": expanded_url,
                 "domain": domain,
             }
         )
 
     direct_url = tweet.get("url") or tweet.get("tweet_url")
-    if isinstance(direct_url, str) and direct_url and all(item["expanded_url"] != direct_url for item in urls):
+    direct_domain = web_url_domain(direct_url)
+    if direct_domain and all(item["expanded_url"] != direct_url for item in urls):
         urls.append(
             {
                 "url": direct_url,
                 "expanded_url": direct_url,
-                "domain": urlparse(direct_url).netloc.lower() or None,
+                "domain": direct_domain,
             }
         )
 
@@ -208,12 +201,21 @@ def _normalize_tweet(tweet: dict[str, Any], default_author: str | None) -> dict[
         if not isinstance(entry, dict):
             continue
         media_url = entry.get("media_url_https") or entry.get("media_url") or entry.get("url")
+        if not web_url_domain(media_url):
+            continue
+        preview_url = media_url
+        video_info = _as_dict(entry.get("video_info"))
+        for variant in _as_list(video_info.get("variants")):
+            variant = _as_dict(variant)
+            if variant.get("content_type") == "video/mp4" and web_url_domain(variant.get("url")):
+                media_url = variant["url"]
+                break
         media.append(
             {
-                "media_type": entry.get("type"),
+                "media_type": _as_string(entry.get("type")),
                 "media_url": media_url,
                 "local_path": None,
-                "preview_path": media_url,
+                "preview_path": preview_url,
             }
         )
 
@@ -236,7 +238,7 @@ def _normalize_tweet(tweet: dict[str, Any], default_author: str | None) -> dict[
     return {
         "external_post_id": external_id,
         "author_handle": author,
-        "author_display_name": user.get("name") or author_doc.get("name") or author_doc.get("display_name"),
+        "author_display_name": _as_string(user.get("name") or author_doc.get("name") or author_doc.get("display_name")),
         "text_raw": text_raw,
         "text_normalized": text_normalized,
         "created_at": created_at,
@@ -247,7 +249,7 @@ def _normalize_tweet(tweet: dict[str, Any], default_author: str | None) -> dict[
         or None,
         "has_media": bool(media),
         "has_links": bool(urls),
-        "language": tweet.get("lang") or tweet.get("language"),
+        "language": _as_string(tweet.get("lang") or tweet.get("language")),
         "source_app": source_app,
         "raw_json": json.dumps(tweet, ensure_ascii=False) if _should_store_raw_json() else None,
         "hashtags": hashtags,
@@ -262,25 +264,26 @@ def _parse_datetime(raw: str | None):
         return None
 
     try:
-        return datetime.strptime(raw, "%a %b %d %H:%M:%S %z %Y")
+        return datetime.strptime(raw, "%a %b %d %H:%M:%S %z %Y").astimezone(timezone.utc)
     except (ValueError, TypeError):
         pass
 
     try:
-        return dt_parser.parse(raw)
+        parsed = dt_parser.parse(raw)
+        return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
     except (ValueError, TypeError, OverflowError):
         return None
 
 
 def _normalize_tag(value: str | None) -> str | None:
-    if not value:
+    if not isinstance(value, str):
         return None
     tag = value.strip().lstrip("#").lower()
     return tag or None
 
 
 def _normalize_handle(value: str | None) -> str | None:
-    if not value:
+    if not isinstance(value, str):
         return None
     handle = value.strip().lstrip("@").lower()
     return handle or None
@@ -296,6 +299,22 @@ def _as_dict(value: Any) -> dict[str, Any]:
     if isinstance(value, dict):
         return value
     return {}
+
+
+def _as_string(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def web_url_domain(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = urlparse(value)
+        if parsed.scheme in {"http", "https"}:
+            return parsed.hostname
+    except ValueError:
+        pass
+    return None
 
 
 def _get_archive_member_limits() -> tuple[int, int]:

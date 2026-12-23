@@ -1,7 +1,16 @@
+from flask import current_app
 from flask_wtf import FlaskForm
-from flask_wtf.file import FileAllowed, FileField, FileRequired
+from flask_wtf.file import FileField, FileRequired
 from wtforms import BooleanField, IntegerField, PasswordField, SelectField, StringField, SubmitField, TextAreaField
-from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional
+from wtforms.validators import DataRequired, Email, EqualTo, InputRequired, Length, NumberRange, Optional, ValidationError
+
+from app.services.i18n import t
+
+
+def validate_archive_extension(_form, field):
+    _, _, extension = field.data.filename.rpartition(".")
+    if extension.lower() not in current_app.config["ALLOWED_EXTENSIONS"]:
+        raise ValidationError(t("flash.invalid_extension"))
 
 
 class LoginForm(FlaskForm):
@@ -18,8 +27,8 @@ class ArchiveCreateForm(FlaskForm):
 
 class ArchiveUploadForm(FlaskForm):
     archive_file = FileField(
-        "Arquivo ZIP/JSON",
-        validators=[FileRequired(), FileAllowed(["zip", "json"], "Envie ZIP ou JSON.")],
+        "Arquivo ZIP, JSON ou JS",
+        validators=[FileRequired(), validate_archive_extension],
     )
     import_mode = SelectField(
         "Modo de reimportação",
@@ -61,8 +70,8 @@ class ApiSyncForm(FlaskForm):
     )
     conversation_reply_window_days = IntegerField(
         "Janela de respostas da conversa (dias)",
-        validators=[DataRequired(), NumberRange(min=0, max=365)],
-        default=30,
+        validators=[InputRequired(), NumberRange(min=0, max=7)],
+        default=7,
     )
     submit = SubmitField("Sincronizar API")
 

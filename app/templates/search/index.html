@@ -5,13 +5,13 @@
   <h1>{{ t("search.title") }}</h1>
   <form method="get" class="search-grid">
     <div class="field">
-      <label>{{ t("search.keyword") }}</label>
-      <input type="text" name="q" value="{{ filters.q }}" placeholder='{{ t("search.placeholder.keyword") }}'>
+      <label for="search-keyword">{{ t("search.keyword") }}</label>
+      <input id="search-keyword" type="text" name="q" value="{{ filters.q }}" placeholder='{{ t("search.placeholder.keyword") }}'>
     </div>
 
     <div class="field">
-      <label>{{ t("search.archive") }}</label>
-      <select name="archive_id">
+      <label for="search-archive">{{ t("search.archive") }}</label>
+      <select id="search-archive" name="archive_id">
         <option value="">{{ t("search.all") }}</option>
         {% for archive in archives %}
         <option value="{{ archive.id }}" {% if filters.archive_id == archive.id %}selected{% endif %}>
@@ -22,28 +22,28 @@
     </div>
 
     <div class="field">
-      <label>{{ t("search.author") }}</label>
-      <input type="text" name="author" value="{{ filters.author }}" placeholder="{{ t('search.placeholder.author') }}">
+      <label for="search-author">{{ t("search.author") }}</label>
+      <input id="search-author" type="text" name="author" value="{{ filters.author }}" placeholder="{{ t('search.placeholder.author') }}">
     </div>
 
     <div class="field">
-      <label>{{ t("search.language") }}</label>
-      <input type="text" name="language" value="{{ filters.language }}" placeholder="{{ t('search.placeholder.language') }}">
+      <label for="search-language">{{ t("search.language") }}</label>
+      <input id="search-language" type="text" name="language" value="{{ filters.language }}" placeholder="{{ t('search.placeholder.language') }}">
     </div>
 
     <div class="field">
-      <label>{{ t("search.date_from") }}</label>
-      <input type="date" name="date_from" value="{{ filters.date_from }}">
+      <label for="search-date-from">{{ t("search.date_from") }}</label>
+      <input id="search-date-from" type="date" name="date_from" value="{{ filters.date_from }}">
     </div>
 
     <div class="field">
-      <label>{{ t("search.date_to") }}</label>
-      <input type="date" name="date_to" value="{{ filters.date_to }}">
+      <label for="search-date-to">{{ t("search.date_to") }}</label>
+      <input id="search-date-to" type="date" name="date_to" value="{{ filters.date_to }}">
     </div>
 
     <div class="field">
-      <label>{{ t("search.sort") }}</label>
-      <select name="sort">
+      <label for="search-sort">{{ t("search.sort") }}</label>
+      <select id="search-sort" name="sort">
         <option value="newest" {% if filters.sort == "newest" %}selected{% endif %}>{{ t("search.sort.newest") }}</option>
         <option value="oldest" {% if filters.sort == "oldest" %}selected{% endif %}>{{ t("search.sort.oldest") }}</option>
       </select>

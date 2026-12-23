@@ -98,9 +98,9 @@ def import_archive(archive_id: int):
 
         stored_name = f"{archive.id}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex}{suffix}"
         target_path = os.path.join(current_app.config["UPLOAD_FOLDER"], stored_name)
-        uploaded.save(target_path)
-
+        queued = False
         try:
+            uploaded.save(target_path)
             if current_app.config["IMPORT_ASYNC"]:
                 job = enqueue_import_job(
                     archive=archive,
@@ -109,6 +109,7 @@ def import_archive(archive_id: int):
                     import_mode=form.import_mode.data,
                     max_retries=current_app.config["IMPORT_MAX_RETRIES"],
                 )
+                queued = True
                 flash(
                     t("flash.import_queued", job_id=job.id, mode=job.import_mode),
                     "success",
@@ -133,12 +134,16 @@ def import_archive(archive_id: int):
             )
             if result["warnings"]:
                 flash(t("flash.import_warnings"), "warning")
-        except Exception as exc:
+        except Exception:
+            db.session.rollback()
             current_app.logger.exception("import_archive_failed archive_id=%s", archive.id)
             flash(t("flash.import_failed"), "error")
         finally:
-            if not current_app.config["IMPORT_ASYNC"] and os.path.exists(target_path):
-                os.remove(target_path)
+            if not queued:
+                try:
+                    Path(target_path).unlink(missing_ok=True)
+                except OSError:
+                    current_app.logger.warning("import_upload_cleanup_failed archive_id=%s", archive.id)
         return redirect(url_for("archives.archive_detail", archive_id=archive.id))
 
     return render_template("archives/import.html", archive=archive, form=form)
@@ -194,6 +199,8 @@ def api_sync(archive_id: int):
                 ),
                 "success",
             )
+            if result.get("timeline_pending"):
+                flash(t("flash.api_sync_pending"), "warning")
             return redirect(url_for("archives.archive_detail", archive_id=archive.id))
         except Exception as exc:
             current_app.logger.exception("api_sync_route_failed archive_id=%s", archive.id)

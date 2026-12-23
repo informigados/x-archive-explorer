@@ -3,7 +3,7 @@ from threading import Lock
 
 from flask import Blueprint, current_app, jsonify, redirect, render_template, request, send_from_directory, url_for
 from flask_login import current_user, login_required
-from sqlalchemy import func, text
+from sqlalchemy import func
 
 from app.extensions import db
 from app.models import Archive, Hashtag, Mention, Post, post_hashtags, post_mentions
@@ -13,7 +13,6 @@ from app.services.ops_metrics import get_operation_metrics_summary, get_recent_o
 
 main_bp = Blueprint("main", __name__)
 _DASHBOARD_CACHE_LOCK = Lock()
-_DASHBOARD_CACHE: dict[str, tuple[float, dict]] = {}
 
 
 @main_bp.route("/")
@@ -31,7 +30,7 @@ def healthz():
 @main_bp.route("/readyz")
 def readyz():
     try:
-        db.session.execute(text("SELECT 1"))
+        db.session.query(Archive.id).limit(1).all()
         return jsonify({"status": "ready", "database": "ok"}), 200
     except Exception:
         current_app.logger.exception("readiness_check_failed")
@@ -143,7 +142,8 @@ def _get_dashboard_stats(hours: int) -> dict:
     now = time.monotonic()
 
     with _DASHBOARD_CACHE_LOCK:
-        cached = _DASHBOARD_CACHE.get(cache_key)
+        cache = current_app.extensions.setdefault("dashboard_stats", {})
+        cached = cache.get(cache_key)
         if cached and cached[0] > now:
             return cached[1]
 
@@ -174,5 +174,5 @@ def _get_dashboard_stats(hours: int) -> dict:
     data["min_date"], data["max_date"] = db.session.query(func.min(Post.created_at), func.max(Post.created_at)).one()
 
     with _DASHBOARD_CACHE_LOCK:
-        _DASHBOARD_CACHE[cache_key] = (now + ttl_seconds, data)
+        cache[cache_key] = (now + ttl_seconds, data)
     return data

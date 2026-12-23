@@ -29,7 +29,7 @@ class Config:
     MEDIA_MAX_TOTAL_BYTES = int(os.environ.get("XAE_MEDIA_MAX_TOTAL_MB", "500")) * 1024 * 1024
     MEDIA_MAX_FILES = int(os.environ.get("XAE_MEDIA_MAX_FILES", "5000"))
     UPLOAD_FOLDER = os.environ.get("XAE_UPLOAD_FOLDER", str(BASE_DIR / "uploads"))
-    ALLOWED_EXTENSIONS = {"zip", "json"}
+    ALLOWED_EXTENSIONS = {"zip", "json", "js"}
     ITEMS_PER_PAGE = int(os.environ.get("XAE_ITEMS_PER_PAGE", "25"))
     USER_ITEMS_PER_PAGE = int(os.environ.get("XAE_USER_ITEMS_PER_PAGE", "25"))
     ARCHIVE_DETAIL_ITEMS_PER_PAGE = int(os.environ.get("XAE_ARCHIVE_DETAIL_ITEMS_PER_PAGE", "20"))
@@ -37,7 +37,9 @@ class Config:
     ARCHIVE_FILTER_MAX_OPTIONS = int(os.environ.get("XAE_ARCHIVE_FILTER_MAX_OPTIONS", "300"))
     DASHBOARD_ARCHIVES_PER_PAGE = int(os.environ.get("XAE_DASHBOARD_ARCHIVES_PER_PAGE", "8"))
     DASHBOARD_CACHE_TTL_SECONDS = int(os.environ.get("XAE_DASHBOARD_CACHE_TTL_SECONDS", "30"))
-    IMPORT_ASYNC = os.environ.get("XAE_IMPORT_ASYNC", "true").lower() in {
+    IMPORT_ASYNC = os.environ.get(
+        "XAE_IMPORT_ASYNC", "false" if ENVIRONMENT == "development" else "true"
+    ).lower() in {
         "1",
         "true",
         "yes",

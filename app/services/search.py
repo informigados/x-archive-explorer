@@ -4,6 +4,7 @@ from datetime import datetime
 
 from flask import current_app
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from app.extensions import db
 from app.models import Post
@@ -95,12 +96,12 @@ def refresh_archive_search_index(archive_id: int) -> None:
         ),
         {"archive_id": archive_id},
     )
-    db.session.commit()
 
 
 def search_posts(filters: dict, page: int, per_page: int) -> SearchPage:
     query = _build_posts_query(filters)
     total = query.count()
+    page = min(max(1, page), max(1, (total + per_page - 1) // per_page))
     items = (
         query.offset((max(page, 1) - 1) * per_page)
         .limit(per_page)
@@ -185,19 +186,13 @@ def _apply_keyword(query, keyword: str):
     if not _supports_sqlite_fts5():
         return query.filter(Post.text_normalized.ilike(f"%{keyword}%"))
 
-    matched_ids: list[int] = []
+    matches = text("SELECT post_id FROM posts_fts WHERE posts_fts MATCH :term").bindparams(term=keyword)
     try:
-        matched_ids = list(
-            db.session.execute(
-                text("SELECT post_id FROM posts_fts WHERE posts_fts MATCH :term"),
-                {"term": keyword},
-            ).scalars()
-        )
-    except Exception:
-        matched_ids = []
-
-    if matched_ids:
-        return query.filter(Post.id.in_(matched_ids))
+        matched = query.filter(Post.id.in_(matches))
+        if matched.order_by(None).first() is not None:
+            return matched
+    except OperationalError:
+        pass
     return query.filter(Post.text_normalized.ilike(f"%{keyword}%"))
 
 
@@ -207,7 +202,7 @@ def _parse_date(value: str | None, end_of_day: bool = False):
     try:
         dt = datetime.strptime(value, "%Y-%m-%d")
         if end_of_day:
-            return dt.replace(hour=23, minute=59, second=59)
+            return dt.replace(hour=23, minute=59, second=59, microsecond=999999)
         return dt
     except ValueError:
         return None

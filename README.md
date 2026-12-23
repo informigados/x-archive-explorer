@@ -9,9 +9,15 @@ A local-first explorer for archived X (Twitter) posts and replies. The primary w
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 [![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/x-archive-explorer)
 
+## 🖼️ Screenshot
+
+![X Archive Explorer search results showing filters and sample posts in Portuguese](docs/assets/search-screenshot.png)
+
+The screenshot uses fictional posts.
+
 ## ✨ Current Status
 
-Production-oriented baseline implemented with:
+**Current release** [v1.1.0](https://github.com/informigados/x-archive-explorer/releases/tag/v1.1.0)
 
 - 🔐 Local admin authentication
 - 🔑 Sign in with email or username
@@ -20,7 +26,7 @@ Production-oriented baseline implemented with:
 - 🛡️ Protected default user (cannot be deleted; password can be changed)
 - 🚦 Login rate limiting (IP-based temporary block after repeated failures)
 - 🗂️ Archive/project creation
-- 📦 Official X archive import (`.zip` / `.json`)
+- 📦 Official X archive import (`.zip` / `.js`) and JSON post import
 - 🔁 Reimport modes: `merge` and `overwrite`
 - 🧩 Parser/normalizer for posts, replies, hashtags, mentions, URLs, media
 - 🗄️ SQLite storage + FTS5 full-text search
@@ -32,7 +38,7 @@ Production-oriented baseline implemented with:
 - 🌐 Optional sync via official X API (`username`/`user_id`, incremental `since_id`)
 - 🧠 Adaptive API rate-limit handling per endpoint + retry/backoff
 - 📚 Advanced conversation reply pagination (`next_token`, multiple pages per conversation)
-- ⏱️ Conversation reply time-window filter (`start_time`, configurable in days)
+- ⏱️ Conversation reply time-window filter for the last seven days
 - 📈 Operational logs + persisted operational metrics (`operation_metrics`)
 - 🩺 Runtime probes: `/healthz` (liveness) and `/readyz` (database readiness)
 - 🧷 Request correlation with `X-Request-ID` on every response
@@ -62,7 +68,7 @@ x-archive-explorer/
 
 ## ⚙️ Quick Start (Windows, Smart Launcher)
 
-Use the intelligent launcher:
+Install Python 3.12 or newer with the Windows Python launcher, then run:
 
 ```bat
 start-x-archive-explorer.bat
@@ -72,8 +78,8 @@ What it does automatically:
 
 - Creates `.venv` if missing
 - Installs dependencies from `requirements.txt`
-- Finds a free port between `5000` and `5100`
-- Reconciles legacy DB state (`db stamp head` when needed)
+- Uses `XAE_PORT` when set or finds a free port between `5000` and `5100`
+- Identifies compatible SQLite schemas that predate migration tracking
 - Runs DB migrations (`flask db upgrade`)
 - Prints current default login variables for local bootstrap
 - Opens browser automatically
@@ -83,9 +89,8 @@ Default local bootstrap access:
 
 - Username: `admin`
 - Email: `admin@localhost`
-- Password: generated securely at bootstrap when `XAE_ADMIN_PASSWORD` is not set
-- In development, when `XAE_ADMIN_PASSWORD` is not set, the launcher generates a strong bootstrap password automatically
-- Generated bootstrap password is saved to: `instance/bootstrap-admin-password.txt` (restricted local permissions)
+- Password: set by `XAE_ADMIN_PASSWORD` or generated on the first development launch
+- The launcher saves a generated password in `instance/bootstrap-admin-password.txt` with restricted local permissions and preserves it on restart.
 - Sign in with either the username or the email.
 
 Security recommendation:
@@ -96,7 +101,7 @@ Security recommendation:
 If the default password no longer works on an existing database, reset it with:
 
 ```bash
-flask --app run.py reset-user-password --identity admin@localhost --password <new-password>
+.venv\Scripts\flask.exe --app run.py reset-user-password --identity admin@localhost --password "<new-password>"
 ```
 
 If you upgraded code and the app reports outdated schema, run:
@@ -107,57 +112,42 @@ flask --app run.py db upgrade
 
 ## 🛠️ Manual Local Setup
 
-1. Create and activate virtual environment.
-2. Install dependencies:
+On Linux or macOS, create a virtual environment and install dependencies:
 
 ```bash
-pip install -r requirements.txt
-```
-
-3. Apply migrations:
-
-```bash
-flask --app run.py db upgrade
-```
-
-4. Set environment variables:
-
-```bash
-set XAE_SECRET_KEY=your-strong-key
-set XAE_ADMIN_USERNAME=admin
-set XAE_ADMIN_EMAIL=admin@localhost
-set XAE_ADMIN_PASSWORD=your-strong-password
-set XAE_AUTO_CREATE_SCHEMA=false
-```
-
-5. Run:
-
-```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+export XAE_ADMIN_PASSWORD='<choose a strong password>'
+python -m flask --app run.py db upgrade
 python run.py
 ```
 
-6. Open:
+On Windows PowerShell, use the launcher above or run:
 
-```text
-http://127.0.0.1:5000
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:XAE_ADMIN_PASSWORD = '<choose a strong password>'
+.venv\Scripts\python.exe -m flask --app run.py db upgrade
+.venv\Scripts\python.exe run.py
 ```
+
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) and sign in as `admin`. Local imports run immediately by default. Set `XAE_IMPORT_ASYNC=true` and start a worker in a second terminal to use the import queue.
 
 ## 🐳 Docker
 
-```bash
-docker compose up --build
-```
+Copy `.env.production.example` to `.env` and set a unique `XAE_SECRET_KEY` and `XAE_ADMIN_PASSWORD`. For a local HTTP-only installation, set `XAE_SECURE_COOKIES=false` and `XAE_TRUST_PROXY_HEADERS=false` in that file.
 
-Services:
+```bash
+docker compose up -d --build
+```
 
 - `x-archive-explorer` (web, served by Gunicorn)
 - `x-archive-worker` (queue worker)
-- Both containers run `flask db upgrade` automatically on startup before serving traffic.
-
-Important:
-
-- In production mode, `docker-compose.yml` requires `XAE_SECRET_KEY` and `XAE_ADMIN_PASSWORD`.
-- If these variables are missing, Docker Compose will fail fast at startup.
+- The web container applies migrations on startup. The worker starts after the web container passes its readiness check.
+- The published port binds to `127.0.0.1` by default. Use `XAE_PORT` to change the port and `XAE_BIND_ADDRESS` to change the host interface.
+- The containers share the host's `instance/` and `uploads/` directories. On Linux, make both writable by the image's `appuser` (UID 1000 with the default build).
 
 ## 🚢 Production Deployment (Recommended)
 
@@ -195,12 +185,10 @@ curl http://127.0.0.1:5000/readyz
 
 ## 📥 How to Bring X Data In
 
-You have two supported paths:
-
 ### 1) Account Export Import (Recommended baseline)
 
 - In X, request your account archive.
-- Then import the `.zip`/`.json` in X Archive Explorer.
+- Import the original `.zip` for account and media context, or select an individual `tweets.js` file. You can also import a compatible JSON file of posts.
 
 To request archive in the X interface:
 
@@ -218,9 +206,10 @@ Official references:
 - Open archive detail.
 - Click **Sync API X**.
 - Provide `username` or `user_id`.
-- Optional incremental sync (`since_id`).
+- Incremental sync remembers the timeline position for the current account. If a merge sync reaches its page limit, run another incremental merge to continue the same timeline.
 - Optional conversation reply collection with multiple pages per conversation.
-- Optional reply time window control (in days).
+- The X recent search endpoint covers up to seven days. A window of `0` uses its default. [X API documentation](https://docs.x.com/x-api/posts/search-recent-posts)
+- API overwrite requires a non-empty result and a complete timeline within the configured page limit.
 
 Official API references:
 
@@ -255,6 +244,7 @@ Developer rules:
 - `admin`: full access (archives import/sync, user management, retry operations)
 - `viewer`: read-only operations (dashboard/search/archive details) + own password change
 - Default system account is protected and always preserved as administrator
+- All signed-in users can read and export all archives in the instance.
 
 ## 🌐 Language
 
@@ -270,7 +260,7 @@ Run one queued job:
 flask --app run.py run-import-worker --once
 ```
 
-Run continuously:
+Run continuously. Use `--max-jobs N` to stop after processing a fixed number of jobs.
 
 ```bash
 flask --app run.py run-import-worker
@@ -295,13 +285,14 @@ flask --app run.py prune-op-metrics --days 90
 - Set a strong `XAE_SECRET_KEY` in production
 - The app refuses to boot in non-development with missing/weak `XAE_SECRET_KEY`
 - Store `XAE_ADMIN_PASSWORD` securely
-- Do not expose `instance/x_archive.db` publicly
+- Keep `instance/`, `uploads/`, database backups, and export files private.
+- Posts with remote images can cause the browser to contact the image host.
 - Run behind HTTPS reverse proxy (Nginx/Caddy)
 - Enable trusted proxy headers only behind your own reverse proxy (`XAE_TRUST_PROXY_HEADERS=true`)
 - Keep secure cookies enabled in production (`XAE_SECURE_COOKIES=true`)
 - Enable HSTS in production (`XAE_ENABLE_HSTS=true`) with TLS end-to-end
 - Use `X-Request-ID` in client/proxy logs to correlate app requests end-to-end
-- Back up SQLite database regularly
+- Back up the SQLite database and local media together. See the [security policy](SECURITY.md) for reporting.
 
 ## 🧪 Tests
 
@@ -310,15 +301,9 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-## ✅ GitHub Publish Checklist
+## ✅ Upgrade
 
-Before pushing:
-
-1. Run `python -m pytest -q` and confirm all tests pass.
-2. Ensure `.env` files are not committed (`.env.example` and `.env.production.example` are tracked templates).
-3. Ensure `instance/` and `uploads/` contain only `.gitkeep` (no local data dumps).
-4. Verify production values for `XAE_SECRET_KEY`, `XAE_ADMIN_PASSWORD`, and HTTPS/proxy settings.
-5. Apply migrations in target environment: `flask --app run.py db upgrade`.
+Stop the web app and worker, then back up `instance/` and `uploads/`. Check out `v1.1.0` and run the Windows launcher, rebuild with Docker Compose, or run `python -m flask --app run.py db upgrade` in your existing environment before restarting both processes.
 
 ## 🌱 Environment Variables (Key)
 
@@ -383,6 +368,13 @@ Before pushing:
 > Import, search, filter, inspect, sync, and export with speed and clarity.
 
 ## 📝 Changelog
+
+### 2026-12-23 (1.1.0)
+
+- Added standalone X archive JS uploads and documented TweetClaw JSON imports.
+- Made post replacement and full-text indexing atomic. Empty or unreadable imports preserve existing posts.
+- Added resumable API timeline sync, scoped to the current source account.
+- Improved the Windows launcher, queue worker, Docker readiness checks, and public documentation.
 
 ### 2026-04-07 (1.0.0)
 

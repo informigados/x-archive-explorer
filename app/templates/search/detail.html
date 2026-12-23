@@ -31,7 +31,8 @@
     <p><strong>{{ t("post.detail.urls") }}:</strong></p>
     <ul class="simple-list">
       {% for u in post.urls %}
-      <li><a href="{{ u.expanded_url or u.url }}" target="_blank" rel="noreferrer">{{ u.expanded_url or u.url }}</a></li>
+      {% set link = u.expanded_url or u.url %}
+      <li>{% if web_url_domain(link) %}<a href="{{ link }}" target="_blank" rel="noreferrer">{{ link }}</a>{% else %}{{ link }}{% endif %}</li>
       {% else %}
       <li>-</li>
       {% endfor %}

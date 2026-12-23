@@ -165,7 +165,7 @@ class Url(db.Model):
     __tablename__ = "urls"
 
     id = db.Column(db.Integer, primary_key=True)
-    url = db.Column(db.Text, nullable=False, unique=True)
+    url = db.Column(db.Text, nullable=False, unique=True, index=True)
     expanded_url = db.Column(db.Text, nullable=True)
     domain = db.Column(db.String(255), nullable=True, index=True)
 
@@ -222,6 +222,8 @@ class ApiSyncState(db.Model):
     source_username = db.Column(db.String(100), nullable=True)
     source_user_id = db.Column(db.String(100), nullable=True)
     since_id = db.Column(db.String(64), nullable=True, index=True)
+    pending_until_id = db.Column(db.String(64), nullable=True)
+    pending_max_id = db.Column(db.String(64), nullable=True)
     last_synced_at = db.Column(db.DateTime(timezone=True), nullable=True)
     last_sync_status = db.Column(db.String(20), nullable=True)
     last_sync_error = db.Column(db.Text, nullable=True)

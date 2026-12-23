@@ -80,7 +80,8 @@
 
     <div class="field">
       <label for="{{ form.conversation_reply_window_days.id }}">{{ t("archive.api_sync.conversation_window_days") }}</label>
-      {{ form.conversation_reply_window_days(min="0", max="365") }}
+      {{ form.conversation_reply_window_days(min="0", max="7") }}
+      <p class="muted">{{ t("archive.api_sync.conversation_window_help") }}</p>
       {% for error in form.conversation_reply_window_days.errors %}
       <small class="field-error">{{ error }}</small>
       {% endfor %}

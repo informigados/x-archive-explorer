@@ -28,14 +28,13 @@ On Windows (PowerShell), activate with:
 2. Install dependencies:
 
 ```bash
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
 ```
 
 3. Apply migrations:
 
 ```bash
-flask --app run.py db upgrade
+python -m flask --app run.py db upgrade
 ```
 
 4. Run tests:
@@ -48,9 +47,11 @@ python -m pytest -q
 
 - Clear title and scope.
 - Reproducible steps for bug fixes.
-- Tests added or updated.
-- No secrets or local files committed.
+- Regression coverage for changes to import, search, exports, and permissions.
+- Sample archives and screenshots use fictional posts, accounts, and media.
+- Review the staged files with `git diff --cached --name-status`. Keep credentials, private notes, databases, uploads, exports, and browser artifacts outside Git.
 - README updated when behavior changes.
+- Report vulnerabilities through the private channel in [SECURITY.md](SECURITY.md).
 
 ## 🧩 Code Style
 

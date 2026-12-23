@@ -35,3 +35,29 @@ jobs:
 
       - name: Run test suite
         run: python -m pytest -q
+
+  docker:
+    name: Docker startup
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Start the web and worker services
+        run: |
+          sudo chown 1000:1000 instance uploads
+          export XAE_SECRET_KEY="$(openssl rand -hex 32)"
+          export XAE_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          export XAE_PORT=5080
+          export XAE_SECURE_COOKIES=false
+          export XAE_TRUST_PROXY_HEADERS=false
+          docker compose up --build --wait --wait-timeout 120
+          curl --fail --silent http://127.0.0.1:5080/readyz
+          docker compose ps --status running --services | grep -Fx x-archive-worker
+        env:
+          COMPOSE_ANSI: never
+
+      - name: Read container logs on failure
+        if: failure()
+        run: XAE_SECRET_KEY=unused XAE_ADMIN_PASSWORD=unused docker compose logs
